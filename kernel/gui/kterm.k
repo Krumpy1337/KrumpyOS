@@ -1,7 +1,7 @@
-const KTERM_ROWS = 18;
-const KTERM_COLS = 62;
+const KTERM_ROWS = 16;
+const KTERM_COLS = 60;
 
-static u8 kt_buf[1116];
+static u8 kt_buf[960];
 static int kt_row;
 static int kt_col;
 static u8 kt_in[64];
@@ -90,12 +90,12 @@ void kterm_puts(char* s) {
 
 void kterm_init() {
     kterm_clear();
-    kterm_puts("kterm 0.1.0 (kitty-style terminal on kwm)\n");
-    kterm_puts("type any ksh command or installed /bin app:\n");
+    kterm_puts("kterm 0.1.0 - kcore terminal\n");
+    kterm_puts("type any command (ls, kfetch, free, df, kpkg):\n");
 }
 
 void kterm_run_cmd(u8* cmd, int len) {
-    kterm_puts("$ ");
+    kterm_puts("> ");
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
@@ -117,6 +117,11 @@ void kterm_run_cmd(u8* cmd, int len) {
 void kterm_key(u8 ch) {
     if (ch == (u8)10) {
         if (kt_in_len > 0) {
+            if (buf_eq(kt_in, kt_in_len, "clear")) {
+                kterm_clear();
+                kt_in_len = 0;
+                return;
+            }
             kterm_run_cmd(kt_in, kt_in_len);
             kt_in_len = 0;
         }
@@ -126,7 +131,7 @@ void kterm_key(u8 ch) {
         if (kt_in_len > 0) { kt_in_len = kt_in_len - 1; }
         return;
     }
-    if (ch >= (u8)32 && ch <= (u8)126 && kt_in_len < 56) {
+    if (ch >= (u8)32 && ch <= (u8)126 && kt_in_len < 54) {
         kt_in[kt_in_len] = ch;
         kt_in_len = kt_in_len + 1;
     }
@@ -164,16 +169,16 @@ void kterm_draw_prompt(int x, int py) {
 }
 
 void kterm_draw(int x, int y, int w, int h) {
-    fb_back_rect(x + 2, y + 28, w - 4, h - 30, (u32)0x00090C12);
+    fb_back_rect(x + 2, y + 40, w - 4, h - 42, (u32)0x00101218);
     let r = 0;
     let steps = 0;
-    while (steps < limit_procs()) {
+    while (steps < limit_line_bytes()) {
         steps = steps + 1;
         if (r >= KTERM_ROWS) {
-            kterm_draw_prompt(x, y + 34 + KTERM_ROWS * 12);
+            kterm_draw_prompt(x, y + 48 + KTERM_ROWS * 12);
             return;
         }
-        kterm_draw_line(x + 10, y + 34 + r * 12, r);
+        kterm_draw_line(x + 10, y + 46 + r * 12, r);
         r = r + 1;
     }
     k_warn_limit("kterm_draw");

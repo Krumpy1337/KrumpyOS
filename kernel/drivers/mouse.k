@@ -6,6 +6,68 @@ static int mouse_ready;
 static int mouse_cycle;
 static int mouse_p0;
 static int mouse_p1;
+static int vmmouse_active;
+align(16) static u8 vmm_code[48];
+static u32 vmm_out[4];
+
+void vmm_build_stub() {
+    let p = 0;
+    p = tr_u8(vmm_code, p, 0x53);
+    p = tr_u8(vmm_code, p, 0x49); p = tr_u8(vmm_code, p, 0x89); p = tr_u8(vmm_code, p, 0xD0);
+    p = tr_u8(vmm_code, p, 0xB8); p = tr_u8(vmm_code, p, 0x68); p = tr_u8(vmm_code, p, 0x58);
+    p = tr_u8(vmm_code, p, 0x4D); p = tr_u8(vmm_code, p, 0x56);
+    p = tr_u8(vmm_code, p, 0x48); p = tr_u8(vmm_code, p, 0x89); p = tr_u8(vmm_code, p, 0xF3);
+    p = tr_u8(vmm_code, p, 0x48); p = tr_u8(vmm_code, p, 0x89); p = tr_u8(vmm_code, p, 0xF9);
+    p = tr_u8(vmm_code, p, 0xBA); p = tr_u8(vmm_code, p, 0x58); p = tr_u8(vmm_code, p, 0x56);
+    p = tr_u8(vmm_code, p, 0x00); p = tr_u8(vmm_code, p, 0x00);
+    p = tr_u8(vmm_code, p, 0xED);
+    p = tr_u8(vmm_code, p, 0x41); p = tr_u8(vmm_code, p, 0x89); p = tr_u8(vmm_code, p, 0x00);
+    p = tr_u8(vmm_code, p, 0x41); p = tr_u8(vmm_code, p, 0x89); p = tr_u8(vmm_code, p, 0x58); p = tr_u8(vmm_code, p, 0x04);
+    p = tr_u8(vmm_code, p, 0x41); p = tr_u8(vmm_code, p, 0x89); p = tr_u8(vmm_code, p, 0x48); p = tr_u8(vmm_code, p, 0x08);
+    p = tr_u8(vmm_code, p, 0x41); p = tr_u8(vmm_code, p, 0x89); p = tr_u8(vmm_code, p, 0x50); p = tr_u8(vmm_code, p, 0x0C);
+    p = tr_u8(vmm_code, p, 0x5B);
+    p = tr_u8(vmm_code, p, 0xC3);
+}
+
+void vmmouse_init() {
+    vmmouse_active = 0;
+    vmm_build_stub();
+    let r0 = call_fn((u64)vmm_code, (u64)10, (u64)0, (u64)vmm_out);
+    assert(r0 >= (u64)0);
+    if ((int)vmm_out[1] != 0x564D5868) { return; }
+    let r1 = call_fn((u64)vmm_code, (u64)41, (u64)0x45414552, (u64)vmm_out);
+    let r2 = call_fn((u64)vmm_code, (u64)39, (u64)1, (u64)vmm_out);
+    assert(r1 >= (u64)0 && r2 >= (u64)0);
+    if ((int)vmm_out[0] != 0x3442554A) { return; }
+    let r3 = call_fn((u64)vmm_code, (u64)41, (u64)0x53424152, (u64)vmm_out);
+    assert(r3 >= (u64)0);
+    vmmouse_active = 1;
+}
+
+void vmmouse_poll() {
+    if (vmmouse_active == 0) { return; }
+    let r0 = call_fn((u64)vmm_code, (u64)40, (u64)0, (u64)vmm_out);
+    assert(r0 >= (u64)0);
+    let avail = (int)vmm_out[0] & 0xFFFF;
+    if (avail < 4 || avail == 0xFFFF) { return; }
+    let r1 = call_fn((u64)vmm_code, (u64)39, (u64)4, (u64)vmm_out);
+    assert(r1 >= (u64)0);
+    let st = (int)vmm_out[0];
+    let ax = (int)vmm_out[1] & 0xFFFF;
+    let ay = (int)vmm_out[2] & 0xFFFF;
+    let mx = fb_w;
+    let my = fb_h;
+    if (mx < 640) { mx = 1280; }
+    if (my < 480) { my = 720; }
+    mouse_x = (ax * mx) / 65536;
+    mouse_y = (ay * my) / 65536;
+    let b = 0;
+    if ((st & 0x20) != 0) { b = b | 1; }
+    if ((st & 0x10) != 0) { b = b | 2; }
+    if ((st & 0x08) != 0) { b = b | 4; }
+    mouse_btns = b;
+    mouse_dirty = 1;
+}
 
 void mouse_wait_write() {
     let steps = 0;
@@ -74,10 +136,15 @@ void mouse_init() {
     mouse_write((u8)0xF4);
     let a2 = mouse_read();
     assert(a1 >= (u8)0 && a2 >= (u8)0);
+    vmmouse_init();
     mouse_ready = 1;
 }
 
 void mouse_handle_byte(int b) {
+    if (vmmouse_active != 0) {
+        vmmouse_poll();
+        return;
+    }
     if (mouse_cycle == 0) {
         if ((b & 0x08) == 0) { return; }
         mouse_p0 = b;
