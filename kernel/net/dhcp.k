@@ -94,11 +94,11 @@ int dhcp_wait_reply() {
 bool net_dhcp_acquire() {
     if (vnet_ready == 0) { return false; }
     dhcp_build_base(1);
-    if (!vnet_send(net_tx, 342)) { return false; }
-    if (dhcp_wait_reply() == 0) { return false; }
+    if (!vnet_send(net_tx, 342)) { con_puts("dhcp: discover tx failed\n"); return false; }
+    if (dhcp_wait_reply() == 0) { con_puts("dhcp: no offer received\n"); return false; }
     dhcp_build_base(3);
-    if (!vnet_send(net_tx, 342)) { return false; }
-    if (dhcp_wait_reply() == 0) { return false; }
+    if (!vnet_send(net_tx, 342)) { con_puts("dhcp: request tx failed\n"); return false; }
+    if (dhcp_wait_reply() == 0) { con_puts("dhcp: no ack received\n"); return false; }
     buf_copy(net_ip, dhcp_yiaddr, 4);
     net_gw_known = 0;
     net_has_dhcp = 1;

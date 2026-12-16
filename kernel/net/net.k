@@ -181,6 +181,21 @@ bool net_ping_once(u8* dst_ip, u8* dst_mac, int seq) {
     return false;
 }
 
+void cmd_ifconfig_set(u8* args, int len) {
+    let sp = cu_find_space(args, len);
+    if (sp <= 0 || sp + 1 >= len) {
+        con_puts("usage: ifconfig <ip> <gw>  (e.g. ifconfig 10.0.0.199 10.0.0.1)\n");
+        return;
+    }
+    if (!net_parse_ip(args, sp, net_ip)) { con_puts("ifconfig: bad ip\n"); return; }
+    if (!net_parse_ip((u8*)((int)args + sp + 1), len - sp - 1, net_gw)) { con_puts("ifconfig: bad gw\n"); return; }
+    net_mask[0] = (u8)255; net_mask[1] = (u8)255; net_mask[2] = (u8)255; net_mask[3] = (u8)0;
+    net_dns[0] = (u8)1; net_dns[1] = (u8)1; net_dns[2] = (u8)1; net_dns[3] = (u8)1;
+    net_gw_known = 0;
+    net_has_dhcp = 0;
+    cmd_ifconfig();
+}
+
 void cmd_ifconfig() {
     if (vnet_ready == 0) {
         con_puts("net: no virtio-net NIC detected\n");

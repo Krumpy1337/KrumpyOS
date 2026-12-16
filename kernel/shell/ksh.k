@@ -32,6 +32,7 @@ bool ksh_exec_prefix_net(u8* line, int len) {
     if (buf_starts_with(line, len, "cd ")) { vfs_cd((u8*)((int)line + 3), len - 3); return true; }
     if (buf_starts_with(line, len, "exec ")) { cmd_exec_file((u8*)((int)line + 5), len - 5); return true; }
     if (buf_starts_with(line, len, "ping ")) { cmd_ping_ip((u8*)((int)line + 5), len - 5); return true; }
+    if (buf_starts_with(line, len, "ifconfig ")) { cmd_ifconfig_set((u8*)((int)line + 9), len - 9); return true; }
     if (buf_starts_with(line, len, "res ")) { cmd_res((u8*)((int)line + 4), len - 4); return true; }
     if (buf_starts_with(line, len, "scale ")) { cmd_scale((u8*)((int)line + 6), len - 6); return true; }
     if (buf_starts_with(line, len, "kpkg ")) { cmd_kpkg((u8*)((int)line + 5), len - 5); return true; }
