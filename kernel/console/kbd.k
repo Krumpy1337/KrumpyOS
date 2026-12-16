@@ -250,7 +250,7 @@ u8 con_getc() {
         if (k != (u8)0) {
             return k;
         }
-        pause();
+        hlt();
     }
     k_warn_limit("con_getc");
     return (u8)0;

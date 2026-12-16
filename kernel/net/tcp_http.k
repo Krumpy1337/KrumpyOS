@@ -69,23 +69,41 @@ bool tcp_send_seg(int flags, u8* payload, int plen) {
 
 bool tcp_connect(u8* ip, int port) {
     buf_copy(tcp_dst_ip, ip, 4);
-    if (!net_route_mac(tcp_dst_ip, tcp_dst_mac)) { return false; }
+    if (!net_route_mac(tcp_dst_ip, tcp_dst_mac)) {
+        con_puts("http: ARP resolve failed\n");
+        return false;
+    }
+    net_drain_rx();
     tcp_next_port = tcp_next_port + 1;
     tcp_sport = 49152 + ((tcp_next_port * 13 + (int)pit_ticks) & 0x3FFF);
     tcp_dport = port;
     tcp_seq = 0x100000;
     tcp_ack = 0;
-    if (!tcp_send_seg(0x02, net_tx, 0)) { return false; }
+    if (!tcp_send_seg(0x02, net_tx, 0)) {
+        con_puts("http: SYN tx failed\n");
+        return false;
+    }
     let t0 = pit_ticks;
+    let retried = 0;
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (pit_ticks - t0 > (u64)200) { return false; }
-        if (vnet_recv(net_rx) >= 54 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)6 && net_get_be16(net_rx, 36) == tcp_sport && ((int)net_rx[47] & 0x12) == 0x12) {
+        if (pit_ticks - t0 > (u64)250) {
+            con_puts("http: SYN-ACK timeout\n");
+            return false;
+        }
+        if (pit_ticks - t0 > (u64)100 && retried == 0) {
+            retried = 1;
+            let r = tcp_send_seg(0x02, net_tx, 0);
+            assert(!r || r);
+        }
+        let n = vnet_recv(net_rx);
+        if (n >= 54 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)6 && net_get_be16(net_rx, 36) == tcp_sport && ((int)net_rx[47] & 0x12) == 0x12) {
             tcp_seq = tcp_seq + 1;
             tcp_ack = net_get_be32(net_rx, 38) + 1;
             return tcp_send_seg(0x10, net_tx, 0);
         }
+        if (n >= 42) { net_reply_arp_if_req(n); }
         pause();
     }
     k_warn_limit("tcp_connect");
@@ -100,8 +118,10 @@ int http_append(int pos, u8* s, int len) {
 }
 
 bool http_handle_pkt() {
-    if (vnet_recv(net_rx) < 54) { return false; }
-    if (net_get_be16(net_rx, 12) != 0x0800 || net_rx[23] != (u8)6 || net_get_be16(net_rx, 36) != tcp_sport) {
+    let n = vnet_recv(net_rx);
+    if (n < 42) { return false; }
+    if (n < 54 || net_get_be16(net_rx, 12) != 0x0800 || net_rx[23] != (u8)6 || net_get_be16(net_rx, 36) != tcp_sport) {
+        net_reply_arp_if_req(n);
         return false;
     }
     let ip_tot = net_get_be16(net_rx, 16);

@@ -32,7 +32,7 @@ void kboot_wait_banner() {
         if ((int)((pit_ticks - t0) / (u64)100) >= 5) { return; }
         let ch = kboot_poll_key();
         if (ch == (u8)10 || ch == (u8)49 || ch == (u8)32) { return; }
-        pause();
+        hlt();
     }
     k_warn_limit("kboot_wait");
 }

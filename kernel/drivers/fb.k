@@ -6,6 +6,7 @@ static u32* fb_ptr;
 static u64 fb_phys;
 static int fb_active;
 static int fb_is_gop;
+static int fb_rgbx;
 static int fb_w;
 static int fb_h;
 static int fb_pitch;
@@ -108,13 +109,21 @@ void fb_back_cursor(int x, int y) {
     fb_back_rect(x + 6, y + 7, 1, 2, (u32)0x00FFFFFF);
 }
 
+u32 fb_px(u32 col) {
+    if (fb_rgbx == 0) { return col; }
+    let r = (col >> (u32)16) & (u32)0xFF;
+    let g = col & (u32)0x0000FF00;
+    let b = col & (u32)0xFF;
+    return (b << (u32)16) | g | r;
+}
+
 void fb_present_row(u32* src, int soff, int doff) {
     let x = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
         sx = sx + 1;
         if (x >= fb_w) { return; }
-        fb_ptr[doff + x] = src[soff + x];
+        fb_ptr[doff + x] = fb_px(src[soff + x]);
         x = x + 1;
     }
     k_warn_limit("fb_present_row");
@@ -157,12 +166,13 @@ u32 fb_palette(int idx) {
 }
 
 void fb_fill_row(int row_off, int w, u32 col) {
+    let px = fb_px(col);
     let dx = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
         sx = sx + 1;
         if (dx >= w) { return; }
-        fb_ptr[row_off + dx] = col;
+        fb_ptr[row_off + dx] = px;
         dx = dx + 1;
     }
     k_warn_limit("fb_fill_row");
@@ -186,21 +196,31 @@ void fb_clear() {
     fb_row = 0;
 }
 
+void fb_scroll_copy_row(int doff, int soff) {
+    let x = 0;
+    let sx = 0;
+    while (sx < limit_fb_dim()) {
+        sx = sx + 1;
+        if (x >= fb_w) { return; }
+        fb_ptr[doff + x] = fb_ptr[soff + x];
+        x = x + 1;
+    }
+    k_warn_limit("fb_scroll_row");
+}
+
 void fb_scroll() {
     let cell_h = 8 * fb_scale;
-    let shift = cell_h * fb_pitch;
-    let total = fb_h * fb_pitch;
-    let i = 0;
+    let y = 0;
     let steps = 0;
-    while (steps < limit_fb_pixels()) {
+    while (steps < limit_fb_dim()) {
         steps = steps + 1;
-        if (i >= total - shift) {
+        if (y >= fb_h - cell_h) {
             fb_fill_rect(0, fb_h - cell_h, fb_w, cell_h, fb_palette(0));
             fb_row = fb_rows - 1;
             return;
         }
-        fb_ptr[i] = fb_ptr[i + shift];
-        i = i + 1;
+        fb_scroll_copy_row(y * fb_pitch, (y + cell_h) * fb_pitch);
+        y = y + 1;
     }
     k_warn_limit("fb_scroll");
 }
@@ -265,6 +285,7 @@ void fb_putc(u8 ch) {
 
 void fb_init_uefi_gop() {
     fb_is_gop = 0;
+    fb_rgbx = 0;
     let bi = (u64*)0x00009000;
     if (bi[0] != (u64)0x4B424931) { return; }
     let base = bi[1];
@@ -272,13 +293,17 @@ void fb_init_uefi_gop() {
     let h = (int)bi[3];
     let pitch = (int)bi[4];
     if (base == (u64)0 || w < 320 || h < 200) { return; }
+    if (pitch < w) { pitch = w; }
     if (w > 1920) { w = 1920; }
     if (h > 1080) { h = 1080; }
-    if (pitch < w) { pitch = w; }
-    let pages2m = ((int)bi[5] + 2097151) / 2097152;
+    let fb_bytes = (int)bi[5];
+    let calc_bytes = pitch * h * 4;
+    if (calc_bytes > fb_bytes) { fb_bytes = calc_bytes; }
+    let pages2m = (fb_bytes + 2097151) / 2097152 + 1;
     if (pages2m < 2) { pages2m = 2; }
-    if (pages2m > 16) { pages2m = 16; }
+    if (pages2m > 32) { pages2m = 32; }
     vmm_map_mmio_2m(base, pages2m);
+    if (bi[6] == (u64)0) { fb_rgbx = 1; }
     fb_phys = base;
     fb_ptr = (u32*)base;
     fb_w = w;

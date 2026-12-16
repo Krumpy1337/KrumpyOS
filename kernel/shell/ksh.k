@@ -196,10 +196,10 @@ void kmain() {
     arch_gdt_syscall_init();
     arch_irq_init();
     mouse_init();
+    sti();
     kfs_init();
     sys_load_identity();
     proc_init();
-    sti();
     net_set_defaults();
     net_load_conf();
     if (vnet_init()) {

@@ -1,5 +1,6 @@
 static u8 net_tx[1600];
 static u8 net_rx[1600];
+static u8 net_arp_tx[64];
 static u8 net_ip[4];
 static u8 net_mask[4];
 static u8 net_gw[4];
@@ -89,7 +90,42 @@ bool net_parse_ip(u8* s, int len, u8* out) {
     return false;
 }
 
-bool net_arp_resolve(u8* target_ip, u8* out_mac) {
+void net_reply_arp_if_req(int rx_len) {
+    if (rx_len < 42 || net_get_be16(net_rx, 12) != 0x0806 || net_get_be16(net_rx, 20) != 1) { return; }
+    if (!buf_eq_buf((u8*)((int)net_rx + 38), 4, net_ip, 4)) { return; }
+    buf_copy(net_arp_tx, (u8*)((int)net_rx + 22), 6);
+    buf_copy((u8*)((int)net_arp_tx + 6), vnet_mac, 6);
+    net_put_be16(net_arp_tx, 12, 0x0806);
+    net_put_be16(net_arp_tx, 14, 1);
+    net_put_be16(net_arp_tx, 16, 0x0800);
+    net_arp_tx[18] = (u8)6; net_arp_tx[19] = (u8)4;
+    net_put_be16(net_arp_tx, 20, 2);
+    buf_copy((u8*)((int)net_arp_tx + 22), vnet_mac, 6);
+    buf_copy((u8*)((int)net_arp_tx + 28), net_ip, 4);
+    buf_copy((u8*)((int)net_arp_tx + 32), (u8*)((int)net_rx + 22), 6);
+    buf_copy((u8*)((int)net_arp_tx + 38), (u8*)((int)net_rx + 28), 4);
+    let ok = vnet_send(net_arp_tx, 42);
+    assert(!ok || ok);
+}
+
+bool net_drain_one() {
+    let n = vnet_recv(net_rx);
+    if (n <= 0) { return false; }
+    net_reply_arp_if_req(n);
+    return true;
+}
+
+void net_drain_rx() {
+    let steps = 0;
+    while (steps < limit_ramfs_scan()) {
+        steps = steps + 1;
+        if (!net_drain_one()) { return; }
+    }
+    k_warn_limit("net_drain_rx");
+}
+
+bool net_arp_once(u8* target_ip, u8* out_mac) {
+    net_drain_rx();
     net_tx[0] = (u8)0xFF; net_tx[1] = (u8)0xFF; net_tx[2] = (u8)0xFF;
     net_tx[3] = (u8)0xFF; net_tx[4] = (u8)0xFF; net_tx[5] = (u8)0xFF;
     buf_copy((u8*)((int)net_tx + 6), vnet_mac, 6);
@@ -109,15 +145,22 @@ bool net_arp_resolve(u8* target_ip, u8* out_mac) {
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (pit_ticks - t0 > (u64)150) { return false; }
-        if (vnet_recv(net_rx) >= 42 && net_get_be16(net_rx, 12) == 0x0806 && net_get_be16(net_rx, 20) == 2 && buf_eq_buf((u8*)((int)net_rx + 28), 4, target_ip, 4)) {
+        if (pit_ticks - t0 > (u64)120) { return false; }
+        let n = vnet_recv(net_rx);
+        if (n >= 42 && net_get_be16(net_rx, 12) == 0x0806 && net_get_be16(net_rx, 20) == 2 && buf_eq_buf((u8*)((int)net_rx + 28), 4, target_ip, 4)) {
             buf_copy(out_mac, (u8*)((int)net_rx + 22), 6);
             return true;
         }
-        pause();
+        if (n >= 42) { net_reply_arp_if_req(n); }
+        hlt();
     }
     k_warn_limit("net_arp");
     return false;
+}
+
+bool net_arp_resolve(u8* target_ip, u8* out_mac) {
+    if (net_arp_once(target_ip, out_mac)) { return true; }
+    return net_arp_once(target_ip, out_mac);
 }
 
 bool net_same_subnet(u8* dst) {

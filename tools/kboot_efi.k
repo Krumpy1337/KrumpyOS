@@ -58,6 +58,38 @@ int elf_u32(u8* b, int off) {
     return v0 | v1;
 }
 
+void efi_pick_gop_mode(u64 gop_ptr, u64* gop, u64* mode) {
+    let max_m = (int)(mode[0] & (u64)0xFFFFFFFF);
+    if (max_m > 64) { max_m = 64; }
+    let best = -1;
+    let best_area = 0;
+    let m = 0;
+    let steps = 0;
+    while (steps < 65) {
+        steps = steps + 1;
+        if (m >= max_m) {
+            if (best >= 0) {
+                let r = call_fn(gop[1], gop_ptr, (u64)best);
+                assert(r >= (u64)0);
+            }
+            return;
+        }
+        let isz = (u64)0;
+        let iptr = (u64)0;
+        if (call_fn(gop[0], gop_ptr, (u64)m, (u64)&isz, (u64)&iptr) == (u64)0 && iptr != (u64)0) {
+            let inf = (u32*)iptr;
+            let mw = (int)inf[1];
+            let mh = (int)inf[2];
+            let fmt = (int)inf[3];
+            if ((fmt == 0 || fmt == 1) && mw >= 800 && mw <= 1440 && mh >= 600 && mh <= 900 && mw * mh > best_area) {
+                best_area = mw * mh;
+                best = m;
+            }
+        }
+        m = m + 1;
+    }
+}
+
 void efi_setup_gop(u64* bs, u64* con_out) {
     // EFI_GRAPHICS_OUTPUT_PROTOCOL GUID: {9042A9DE-23DC-4A38-96FB-7ADED080516A}
     set_guid(guid_gop, 0x9042A9DE, 0x23DC, 0x4A38, 0x96, 0xFB, 0x7A, 0xDE, 0xD0, 0x80, 0x51, 0x6A);
@@ -69,14 +101,16 @@ void efi_setup_gop(u64* bs, u64* con_out) {
     }
     let gop = (u64*)gop_ptr;
     let mode = (u64*)gop[3];
+    efi_pick_gop_mode(gop_ptr, gop, mode);
     let info = (u32*)mode[1];
     let bi = (u64*)0x00009000;
     bi[0] = (u64)0x4B424931;
     bi[1] = mode[3];
     bi[2] = (u64)info[1];
     bi[3] = (u64)info[2];
-    bi[4] = (u64)info[4];
+    bi[4] = (u64)info[8];
     bi[5] = mode[4];
+    bi[6] = (u64)info[3];
     efi_puts(con_out, "kboot-efi: UEFI GOP framebuffer ready\r\n");
 }
 

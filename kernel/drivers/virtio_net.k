@@ -4,7 +4,7 @@ const VNET_HDR_LEN = 10;
 
 align(4096) static u8 vq_rx[16384];
 align(4096) static u8 vq_tx[16384];
-align(4096) static u8 vnet_rx_bufs[16384];
+align(4096) static u8 vnet_rx_bufs[32768];
 align(4096) static u8 vnet_tx_buf[2048];
 static u8 vnet_mac[6];
 static int vnet_io;
@@ -56,11 +56,11 @@ void vnet_post_rx_all() {
     let avail_off = vnet_rx_qsz * 16;
     let i = 0;
     let steps = 0;
-    while (steps < limit_swatch()) {
+    while (steps < limit_procs()) {
         steps = steps + 1;
-        if (i >= 8) {
+        if (i >= 16) {
             mfence();
-            vq_put_u16(vq_rx, avail_off + 2, 8);
+            vq_put_u16(vq_rx, avail_off + 2, 16);
             mfence();
             outw((u16)(vnet_io + 0x10), (u16)0);
             return;

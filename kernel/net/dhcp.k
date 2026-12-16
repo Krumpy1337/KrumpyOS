@@ -1,5 +1,6 @@
 static u8 dhcp_yiaddr[4];
 static u8 dhcp_srv_ip[4];
+static int dhcp_rx_type;
 
 void dhcp_zero_tx() {
     let i = 0;
@@ -80,6 +81,7 @@ void dhcp_build_base(int msg_type) {
 }
 
 void dhcp_parse_opts(int rx_len) {
+    dhcp_rx_type = 0;
     let p = 282;
     let steps = 0;
     while (steps < limit_line_bytes()) {
@@ -91,6 +93,7 @@ void dhcp_parse_opts(int rx_len) {
             p = p + 1;
         } else {
             let olen = (int)net_rx[p + 1];
+            if (opt == 53 && olen == 1) { dhcp_rx_type = (int)net_rx[p + 2]; }
             if (opt == 1 && olen == 4) { buf_copy(net_mask, (u8*)((int)net_rx + p + 2), 4); }
             if (opt == 3 && olen >= 4) { buf_copy(net_gw, (u8*)((int)net_rx + p + 2), 4); }
             if (opt == 6 && olen >= 4) { buf_copy(net_dns, (u8*)((int)net_rx + p + 2), 4); }
@@ -101,20 +104,20 @@ void dhcp_parse_opts(int rx_len) {
     k_warn_limit("dhcp_opts");
 }
 
-int dhcp_wait_reply() {
+int dhcp_wait_reply(int want_type) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (pit_ticks - t0 > (u64)300) { return 0; }
+        if (pit_ticks - t0 > (u64)250) { return 0; }
         let n = vnet_recv(net_rx);
-        if (n >= 285 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 68 && net_rx[42] == (u8)2) {
+        if (n >= 285 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 68 && net_rx[42] == (u8)2 && net_get_be32(net_rx, 46) == 0x4B434F52) {
             buf_copy(dhcp_yiaddr, (u8*)((int)net_rx + 58), 4);
             buf_copy(dhcp_srv_ip, (u8*)((int)net_rx + 62), 4);
             dhcp_parse_opts(n);
-            return 1;
+            if (dhcp_rx_type == want_type || dhcp_rx_type == 0) { return 1; }
         }
-        pause();
+        hlt();
     }
     k_warn_limit("dhcp_wait");
     return 0;
@@ -122,12 +125,16 @@ int dhcp_wait_reply() {
 
 bool net_dhcp_acquire() {
     if (vnet_ready == 0) { return false; }
+    net_drain_rx();
     dhcp_build_base(1);
     if (!vnet_send(net_tx, 342)) { con_puts("dhcp: discover tx failed\n"); return false; }
-    if (dhcp_wait_reply() == 0) { con_puts("dhcp: no offer received\n"); return false; }
+    if (dhcp_wait_reply(2) == 0) {
+        if (!vnet_send(net_tx, 342)) { con_puts("dhcp: discover tx failed\n"); return false; }
+        if (dhcp_wait_reply(2) == 0) { con_puts("dhcp: no offer received\n"); return false; }
+    }
     dhcp_build_base(3);
     if (!vnet_send(net_tx, 342)) { con_puts("dhcp: request tx failed\n"); return false; }
-    if (dhcp_wait_reply() == 0) { con_puts("dhcp: no ack received\n"); return false; }
+    if (dhcp_wait_reply(5) == 0) { con_puts("dhcp: no ack received\n"); return false; }
     buf_copy(net_ip, dhcp_yiaddr, 4);
     net_gw_known = 0;
     net_has_dhcp = 1;

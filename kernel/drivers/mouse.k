@@ -45,12 +45,11 @@ void vmmouse_init() {
     vmmouse_active = 1;
 }
 
-void vmmouse_poll() {
-    if (vmmouse_active == 0) { return; }
+bool vmmouse_read_one() {
     let r0 = call_fn((u64)vmm_code, (u64)40, (u64)0, (u64)vmm_out);
     assert(r0 >= (u64)0);
     let avail = (int)vmm_out[0] & 0xFFFF;
-    if (avail < 4 || avail == 0xFFFF) { return; }
+    if (avail < 4 || avail == 0xFFFF) { return false; }
     let r1 = call_fn((u64)vmm_code, (u64)39, (u64)4, (u64)vmm_out);
     assert(r1 >= (u64)0);
     let st = (int)vmm_out[0];
@@ -69,6 +68,17 @@ void vmmouse_poll() {
     mouse_btns = b;
     vmmouse_seen = 1;
     mouse_dirty = 1;
+    return true;
+}
+
+void vmmouse_poll() {
+    if (vmmouse_active == 0) { return; }
+    let steps = 0;
+    while (steps < limit_procs()) {
+        steps = steps + 1;
+        if (!vmmouse_read_one()) { return; }
+    }
+    k_warn_limit("vmmouse_poll");
 }
 
 void mouse_wait_write() {

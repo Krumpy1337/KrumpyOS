@@ -3,6 +3,8 @@ static int sys_hlen;
 static u8 sys_user[32];
 static int sys_ulen;
 static u8 ki_in[128];
+static u8 ki_saved_net[64];
+static int ki_saved_nlen;
 static u8 mbr_sec[512];
 static int mbr_pos;
 
@@ -172,10 +174,18 @@ void cmd_kinstall() {
     kfs_put_u32(0, KFS2_MAGIC); kfs_put_u32(4, 2); kfs_put_u32(8, RAMFS_MAX_FILES); kfs_put_u32(12, RAMFS_SLOT_BYTES);
     let ok = blk_write_sector(KFS_SUPER_LBA, kfs_sec);
     assert(ok);
+    ki_saved_nlen = 0;
+    let nid = ramfs_find((u8*)"/etc/net.conf", 13);
+    if (nid >= 0 && ramfs_dlen[nid] > 0) {
+        ki_saved_nlen = ramfs_dlen[nid];
+        if (ki_saved_nlen > 63) { ki_saved_nlen = 63; }
+        buf_copy(ki_saved_net, ramfs_slot_ptr(nid), ki_saved_nlen);
+    }
     kfs_mounted = 1;
     vfs_init();
     ki_write_config("/etc/hostname", sys_host, sys_hlen);
     ki_write_config("/etc/user", sys_user, sys_ulen);
+    if (ki_saved_nlen > 0) { ki_write_config("/etc/net.conf", ki_saved_net, ki_saved_nlen); }
     ramfs_seed_file("/etc/fstab", "/dev/disk0  /  kfs  rw  0 1\n");
     kfs_sync_all();
     con_puts("kinstall: complete! eject ISO and reboot to boot from disk.\n");

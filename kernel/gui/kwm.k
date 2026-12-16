@@ -76,7 +76,7 @@ void kwm_draw_info_win() {
     fb_back_rect(x + 16, y + 112, 48, 3, (u32)0x00FFFFFF);
     fb_back_rect(x + 16, y + 115, 48, 3, (u32)0x00F5A9B8);
     fb_back_rect(x + 16, y + 118, 48, 3, (u32)0x005BCEFA);
-    fb_back_text(x + 78, y + 56, "kcore 0.1.0", (u32)0x00141414, 2);
+    fb_back_text(x + 78, y + 56, "kcore 0.1.1", (u32)0x00141414, 2);
     fb_back_text(x + 78, y + 78, "A little pure-K OS.", (u32)0x00444444, 1);
     fb_back_text(x + 78, y + 94, "WM: kwm (NeXTSTEP)", (u32)0x00444444, 1);
     fb_back_text(x + 16, y + 134, "Memory : 256 MiB PMM", (u32)0x00222222, 1);
@@ -92,7 +92,7 @@ void kwm_draw_dock() {
     let dx = fb_w - 66;
     kwm_bevel(dx, 12, 54, 48, (u32)0x00D8D4D0);
     fb_back_text(dx + 8, 22, "kcore", (u32)0x00141414, 1);
-    fb_back_text(dx + 10, 38, "0.1.0", (u32)0x00555555, 1);
+    fb_back_text(dx + 10, 38, "0.1.1", (u32)0x00555555, 1);
 
     kwm_bevel(dx, 68, 54, 52, (u32)0x00C8C4C0);
     fb_back_rect(dx + 8, 76, 38, 24, (u32)0x00141414);
@@ -161,7 +161,7 @@ void kwm_render() {
     fb_back_rect(0, 0, fb_w, fb_h, (u32)0x009FB6D1);
     kwm_bevel(12, 12, 92, 22, (u32)0x00D8D4D0);
     fb_back_text(20, 19, "Workspace", (u32)0x00141414, 1);
-    fb_back_text(14, fb_h - 20, "NeXTSTEP / kwm on kcore 0.1.0", (u32)0x00E6EEF8, 1);
+    fb_back_text(14, fb_h - 20, "NeXTSTEP / kwm on kcore 0.1.1", (u32)0x00E6EEF8, 1);
     kwm_draw_dock();
     let other = 1 - kwm_focus;
     if (kwm_wopen[other] != 0) {
@@ -299,7 +299,7 @@ void kwm_run(int w, int h) {
             mouse_dirty = 0;
             kwm_render();
         }
-        pause();
+        hlt();
     }
     k_warn_limit("kwm_run");
 }
