@@ -189,12 +189,19 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
 
     let done = false;
     let t0 = pit_ticks;
+    let last_rx = pit_ticks;
+    let prev_len = 0;
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (done || pit_ticks - t0 > (u64)1000) { return http_len; }
+        if (done || pit_ticks - t0 > (u64)350) { return http_len; }
+        if (http_len > 0 && pit_ticks - last_rx > (u64)70) { return http_len; }
         done = http_handle_pkt();
-        pause();
+        if (http_len != prev_len) {
+            prev_len = http_len;
+            last_rx = pit_ticks;
+        }
+        hlt();
     }
     k_warn_limit("http_get");
     return http_len;

@@ -1,7 +1,7 @@
 const KFS2_MAGIC = 0x3253464B;
-const KFS_SUPER_LBA = 512;
+const KFS_SUPER_LBA = 1024;
 const KFS_DIR_SECS = 8;
-const KFS_DATA_LBA = 528;
+const KFS_DATA_LBA = 1040;
 
 static u8 kfs_sec[512];
 static int kfs_mounted;
@@ -49,7 +49,7 @@ void kfs_write_dir_sec(int sec_idx, int base_slot) {
         kfs_put_u32(off, ramfs_used[s]);
         kfs_put_u32(off + 4, ramfs_nlen[s]);
         kfs_put_u32(off + 8, ramfs_dlen[s]);
-        kfs_put_u32(off + 12, ramfs_isdir[s]);
+        kfs_put_u32(off + 12, (ramfs_isdir[s] & 1) | (ramfs_mode[s] << 8));
         buf_copy((u8*)((int)kfs_sec + off + 16), ramfs_name_ptr(s), 48);
         i = i + 1;
     }
@@ -69,7 +69,13 @@ void kfs_read_dir_sec(int sec_idx, int base_slot) {
         ramfs_used[s] = kfs_get_u32(off);
         ramfs_nlen[s] = kfs_get_u32(off + 4);
         ramfs_dlen[s] = kfs_get_u32(off + 8);
-        ramfs_isdir[s] = kfs_get_u32(off + 12);
+        let flags = kfs_get_u32(off + 12);
+        ramfs_isdir[s] = flags & 1;
+        let m = (flags >> 8) & 511;
+        if (m == 0) {
+            if (ramfs_isdir[s] != 0) { m = 493; } else { m = 420; }
+        }
+        ramfs_mode[s] = m;
         buf_copy(ramfs_name_ptr(s), (u8*)((int)kfs_sec + off + 16), 48);
         i = i + 1;
     }

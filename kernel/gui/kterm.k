@@ -146,7 +146,15 @@ void kterm_run_cmd(u8* cmd, int len) {
     kterm_putc((u8)10);
     ksh_hist_add(cmd, len);
     con_kterm_capture = 1;
-    let q = ksh_exec_builtin(cmd, len);
+    let q = false;
+    if (buf_starts_with(cmd, len, "sudo ")) {
+        let su = sys_uid;
+        sys_uid = 0;
+        q = ksh_exec_builtin((u8*)((int)cmd + 5), len - 5);
+        sys_uid = su;
+    } else {
+        q = ksh_exec_builtin(cmd, len);
+    }
     con_kterm_capture = 0;
     vga_set_color(15, 0);
     kt_hpos = ksh_hist_count;

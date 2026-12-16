@@ -101,7 +101,7 @@ bool ki_write_boot_kernel() {
     if (!blk_write_sector(0, mbr_sec)) { return false; }
     let s = 0;
     let steps = 0;
-    while (steps < limit_vmm_entries()) {
+    while (steps < limit_pmm_words()) {
         steps = steps + 1;
         if (s >= hd_secs) { return true; }
         if (!blk_write_sector(1 + s, (u8*)(0x10000 + s * 512))) { return false; }

@@ -137,11 +137,14 @@ void kfm_create_note() {
     kfm_new_name[10] = (u8)(48 + kfm_note_seq);
     let id = ramfs_alloc_slot(kfm_new_name, 15);
     if (id < 0) { return; }
-    let txt = "New note created in Workspace Files\n";
+    let txt = "New note created in kOS Workspace Files\n";
     let tl = cstr_len(txt);
     buf_copy(ramfs_slot_ptr(id), (u8*)txt, tl);
     ramfs_dlen[id] = tl;
     kfs_sync_slot(id);
+    kfm_scan();
+    if (kfm_cnt > 0) { kfm_sel = kfm_cnt - 1; }
+    if (kfm_sel >= 6) { kfm_scroll = kfm_sel - 5; }
 }
 
 void kfm_delete_selected() {
@@ -275,6 +278,7 @@ void kcalc_gui_draw(int x, int y, int w, int h) {
     fb_back_outline(x + 12, y + 48, w - 24, 26, (u32)0x00444444);
     let len = kcalc_fmt_val();
     let _dx = kterm_draw_str_px(x + 20, y + 57, kc_disp, len, (u32)0x005BCEFA);
+    if (kc_op != 0) { fb_back_char(x + w - 28, y + 57, (u8)kc_op, (u32)0x00F5A9B8, 1); }
     let r = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
@@ -312,7 +316,7 @@ void kmon_draw(int x, int y, int w, int h) {
         fb_back_rect(x + 14, y + 106, 10, 10, (u32)0x00CC4444);
         fb_back_text(x + 30, y + 107, "eth0: offline", (u32)0x00882222, 1);
     }
-    fb_back_text(x + 14, y + 132, "Kernel: kcore 0.1.1 x86_64", (u32)0x00333333, 1);
+    fb_back_text(x + 14, y + 132, "OS    : kOS 0.2.0 (kcore x86_64)", (u32)0x00333333, 1);
     fb_back_text(x + 14, y + 148, "Timer : PIT 100Hz + hlt() idle", (u32)0x00333333, 1);
     fb_back_text(x + 14, y + 164, "FS    : kfs2 (64 x 32 KiB)", (u32)0x00333333, 1);
 }

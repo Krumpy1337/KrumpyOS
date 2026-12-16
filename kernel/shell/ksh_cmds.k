@@ -14,7 +14,7 @@ void cmd_help() {
 }
 
 void cmd_uname() {
-    con_puts("kcore 0.1.0 x86_64\n");
+    con_puts("kOS 0.2.0 (kcore x86_64)\n");
 }
 
 void cmd_cpuinfo() {
@@ -38,7 +38,7 @@ void cmd_uptime() {
 }
 
 void cmd_mem() {
-    con_puts("pmm total : 262144 KiB (256 MiB, 65536 frames)\n");
+    con_puts("pmm total : 1048576 KiB (1 GiB, 262144 frames)\n");
     con_puts("pmm used  : ");
     con_put_u64((u64)(pmm_used_frames * 4));
     con_puts(" KiB\npmm free  : ");

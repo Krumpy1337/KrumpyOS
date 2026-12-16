@@ -8,6 +8,7 @@ static u8 ramfs_data[2097152];
 static int ramfs_dlen[64];
 static int ramfs_used[64];
 static int ramfs_isdir[64];
+static int ramfs_mode[64];
 static u8 vfs_cwd[64];
 static int vfs_cwd_len;
 static u8 vfs_tmp_path[64];
@@ -120,6 +121,8 @@ int ramfs_alloc_slot(u8* name, int nlen) {
         if (ramfs_used[i] == 0) {
             ramfs_used[i] = 1;
             ramfs_isdir[i] = 0;
+            ramfs_mode[i] = 420;
+            if (buf_starts_with(name, nlen, "/bin/")) { ramfs_mode[i] = 493; }
             let clen = nlen;
             if (clen > 47) { clen = 47; }
             ramfs_nlen[i] = clen;
@@ -150,13 +153,48 @@ void vfs_init() {
     vfs_mkdir((u8*)"/etc", 4);
     vfs_mkdir((u8*)"/home", 5);
     vfs_mkdir((u8*)"/src", 4);
-    ramfs_seed_file("hello.k", "int main() {\n    print(\"hello from kcore\\n\");\n    return 0;\n}\n");
-    ramfs_seed_file("/etc/motd", "kcore 0.1.1 (x86_64)\n");
-    ramfs_seed_file("/etc/hostname", "kcore\n");
-    ramfs_seed_file("/etc/version", "kcore 0.1.1 x86_64\n");
+    ramfs_seed_file("hello.k", "int main() {\n    print(\"hello from kOS\\n\");\n    return 0;\n}\n");
+    ramfs_seed_file("/etc/motd", "kOS 0.2.0 (kcore x86_64)\n");
+    ramfs_seed_file("/etc/hostname", "kos\n");
+    ramfs_seed_file("/etc/version", "kOS 0.2.0 (kcore x86_64)\n");
     ramfs_seed_file("/etc/kpkg.conf", "10.0.0.73\n");
-    ramfs_seed_file("/bin/kwm", "kwm 0.1.1 NeXTSTEP Window Maker desktop\n");
-    ramfs_seed_file("/bin/kterm", "kterm 0.1.1 bash-style color terminal\n");
+    ramfs_seed_file("/bin/kwm", "kwm 0.2.0 Window Maker desktop for kOS\n");
+    ramfs_seed_file("/bin/kterm", "kterm 0.2.0 bash-style color terminal\n");
+}
+
+void vfs_print_mode(int isdir, int mode) {
+    if (isdir != 0) { con_putc((u8)100); } else { con_putc((u8)45); }
+    let m = mode;
+    if (m == 0) { if (isdir != 0) { m = 493; } else { m = 420; } }
+    if ((m & 256) != 0) { con_putc((u8)114); } else { con_putc((u8)45); }
+    if ((m & 128) != 0) { con_putc((u8)119); } else { con_putc((u8)45); }
+    if ((m & 64) != 0) { con_putc((u8)120); } else { con_putc((u8)45); }
+    if ((m & 32) != 0) { con_putc((u8)114); } else { con_putc((u8)45); }
+    if ((m & 16) != 0) { con_putc((u8)119); } else { con_putc((u8)45); }
+    if ((m & 8) != 0) { con_putc((u8)120); } else { con_putc((u8)45); }
+    if ((m & 4) != 0) { con_putc((u8)114); } else { con_putc((u8)45); }
+    if ((m & 2) != 0) { con_putc((u8)119); } else { con_putc((u8)45); }
+    if ((m & 1) != 0) { con_putc((u8)120); } else { con_putc((u8)45); }
+}
+
+void vfs_ls_one(int i) {
+    vga_set_color(0x07);
+    vfs_print_mode(ramfs_isdir[i], ramfs_mode[i]);
+    con_puts("  ");
+    if (ramfs_isdir[i] != 0) {
+        vga_set_color(0x0B);
+        con_put_buf(ramfs_name_ptr(i), ramfs_nlen[i]);
+        con_puts("/\n");
+        vga_set_color(0x0F);
+        return;
+    }
+    if ((ramfs_mode[i] & 73) != 0) { vga_set_color(0x0A); } else { vga_set_color(0x0F); }
+    con_put_buf(ramfs_name_ptr(i), ramfs_nlen[i]);
+    vga_set_color(0x07);
+    con_puts(" (");
+    con_put_u64((u64)ramfs_dlen[i]);
+    con_puts(" B)\n");
+    vga_set_color(0x0F);
 }
 
 void vfs_ls() {
@@ -165,20 +203,10 @@ void vfs_ls() {
     while (steps < limit_ramfs_scan()) {
         steps = steps + 1;
         if (i >= limit_ramfs_files()) {
-            con_puts("  /proc/cpuinfo\n");
+            con_puts("-r--r--r--  /proc/cpuinfo\n");
             return;
         }
-        if (ramfs_used[i] != 0) {
-            con_puts("  ");
-            con_put_buf(ramfs_name_ptr(i), ramfs_nlen[i]);
-            if (ramfs_isdir[i] != 0) {
-                con_puts("/ (dir)\n");
-            } else {
-                con_puts(" (");
-                con_put_u64((u64)ramfs_dlen[i]);
-                con_puts(" B)\n");
-            }
-        }
+        if (ramfs_used[i] != 0) { vfs_ls_one(i); }
         i = i + 1;
     }
     k_warn_limit("vfs_ls");

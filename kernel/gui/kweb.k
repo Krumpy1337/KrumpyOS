@@ -473,8 +473,8 @@ void kweb_click(int x, int y, int w, int h, int mx, int my) {
         kweb_scroll_by(6, vis_rows);
         return;
     }
-    if (my >= y + 94 && my < y + h - 26 && mx < x + w - 20) {
-        let br = kw_scroll + (my - (y + 94)) / 16;
+    if (my >= y + 96 && my < y + h - 26 && mx < x + w - 20) {
+        let br = kw_scroll + (my - (y + 96)) / 16;
         kweb_click_page_row(br);
     }
 }

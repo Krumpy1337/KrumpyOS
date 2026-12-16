@@ -1,13 +1,10 @@
 void kboot_draw_menu(int secs_left) {
     vga_clear();
-    con_puts("kboot 0.1.1 (x86_64)\n");
+    con_puts("kboot 0.2.0 - kOS (kcore x86_64)\n");
     con_puts("==========================================\n\n");
-    con_puts("  > [1] kcore 0.1.1 (Text Mode - ksh)\n");
-    con_puts("    [2] kcore 0.1.1 (Desktop Mode - kwm)\n");
-    if (ksvc_is_enabled("kwm")) {
-        con_puts("\n        display service: kwm (auto-start enabled)\n");
-    }
-    con_puts("\nPress 1/Enter for Text, 2 for Desktop (auto-boot in ");
+    con_puts("  > [1] kOS 0.2.0 Desktop (kwm)  [default]\n");
+    con_puts("    [2] kOS 0.2.0 Text Mode (ksh)\n");
+    con_puts("\nPress 1/Enter for Desktop, 2 for Text (auto-boot in ");
     con_put_u64((u64)secs_left);
     con_puts("s)...\n");
 }
@@ -24,18 +21,18 @@ u8 kboot_poll_key() {
 
 int kboot_wait_banner() {
     let t0 = pit_ticks;
-    kboot_draw_menu(5);
+    kboot_draw_menu(3);
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if ((int)((pit_ticks - t0) / (u64)100) >= 5) { return 0; }
+        if ((int)((pit_ticks - t0) / (u64)100) >= 3) { return 1; }
         let ch = kboot_poll_key();
-        if (ch == (u8)50) { return 1; }
-        if (ch == (u8)10 || ch == (u8)49 || ch == (u8)32) { return 0; }
+        if (ch == (u8)50) { return 0; }
+        if (ch == (u8)10 || ch == (u8)49 || ch == (u8)32) { return 1; }
         hlt();
     }
     k_warn_limit("kboot_wait");
-    return 0;
+    return 1;
 }
 
 bool ksvc_is_enabled(char* svc) {

@@ -24,6 +24,8 @@ bool ksh_exec_coreutils(u8* line, int len) {
     if (buf_starts_with(line, len, "calc ")) { cmd_calc((u8*)((int)line + 5), len - 5); return true; }
     if (buf_starts_with(line, len, "hexdump ")) { cmd_hexdump((u8*)((int)line + 8), len - 8); return true; }
     if (buf_starts_with(line, len, "which ")) { cmd_which((u8*)((int)line + 6), len - 6); return true; }
+    if (buf_starts_with(line, len, "chmod ")) { cmd_chmod((u8*)((int)line + 6), len - 6); return true; }
+    if (buf_eq(line, len, "id")) { cmd_id(); return true; }
     if (buf_eq(line, len, "htop") || buf_eq(line, len, "top")) { cmd_htop(); return true; }
     if (buf_eq(line, len, "tree")) { cmd_tree(); return true; }
     if (buf_eq(line, len, "history")) { cmd_history(); return true; }
@@ -77,6 +79,7 @@ bool ksh_try_path_exec(u8* line, int len) {
         id = ramfs_find(ksh_bin_path, 5 + len);
     }
     if (id < 0) { return false; }
+    if (!kperm_can_exec(id)) { return true; }
     let data = ramfs_slot_ptr(id);
     if (!elf_validate(data, ramfs_dlen[id])) { return false; }
     let rc = elf_load_and_run(ramfs_name_ptr(id), ramfs_nlen[id], data, ramfs_dlen[id]);
@@ -140,6 +143,13 @@ bool ksh_exec_one(u8* line, int len) {
     if (rpos < 0) {
         if (buf_eq(sub, nlen, "kwm")) { cmd_kwm(sub, 0); return false; }
         if (buf_starts_with(sub, nlen, "kwm ")) { cmd_kwm((u8*)((int)sub + 4), nlen - 4); return false; }
+        if (buf_starts_with(sub, nlen, "sudo ")) {
+            let su = sys_uid;
+            sys_uid = 0;
+            let q = ksh_exec_builtin((u8*)((int)sub + 5), nlen - 5);
+            sys_uid = su;
+            return q;
+        }
         return ksh_exec_builtin(sub, nlen);
     }
     let fpath = (u8*)((int)sub + rpos + 3);
@@ -177,7 +187,7 @@ bool ksh_exec_line(u8* line, int len) {
 }
 
 void ksh_banner() {
-    con_puts("kcore 0.1.1 (x86_64)\n\n");
+    con_puts("kOS 0.2.0 (kcore x86_64)\n\n");
 }
 
 void ksh_run() {
@@ -208,6 +218,7 @@ void kmain() {
     sti();
     kfs_init();
     sys_load_identity();
+    sys_load_passwd();
     proc_init();
     net_set_defaults();
     net_load_conf();
@@ -218,8 +229,12 @@ void kmain() {
     }
     let want_gui = kboot_wait_banner();
     vga_clear();
-    if ((want_gui != 0 || ksvc_is_enabled("kwm")) && ramfs_find((u8*)"/bin/kwm", 8) >= 0) {
-        kwm_run(1280, 720);
+    if (want_gui != 0 && ramfs_find((u8*)"/bin/kwm", 8) >= 0) {
+        if (sys_is_installed()) {
+            if (kdm_run()) { kwm_run(1280, 720); }
+        } else {
+            kwm_run(1280, 720);
+        }
     }
     ksh_banner();
     ksh_run();
