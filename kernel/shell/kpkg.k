@@ -152,12 +152,62 @@ void kpkg_install_builtin(u8* pkg, int plen) {
     con_putc((u8)10);
 }
 
+void kpkg_copy_large(u8* dst, u8* src, int len) {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_fb_pixels()) {
+        steps = steps + 1;
+        if (i >= len) { return; }
+        dst[i] = src[i];
+        i = i + 1;
+    }
+    k_warn_limit("kpkg_copy_lg");
+}
+
+void kpkg_upgrade_kernel() {
+    if (blk_mode == 0) {
+        con_puts("kpkg upgrade: no disk detected\n");
+        return;
+    }
+    kpkg_load_conf();
+    if (kpkg_hlen == 0) {
+        con_puts("kpkg upgrade: no repo set (run: kpkg repo <ip>)\n");
+        return;
+    }
+    con_puts("kpkg: downloading /pkgs/kcore.elf...\n");
+    let stage = (u8*)0x00010000;
+    let n = http_get_into(kpkg_host, kpkg_hlen, kpkg_port, (u8*)"/pkgs/kcore.elf", 15, stage, 393216);
+    if (n <= 64 || !http_status_ok(stage, n)) {
+        con_puts("kpkg upgrade: failed to download /pkgs/kcore.elf\n");
+        return;
+    }
+    let boff = http_body_offset(stage, n);
+    if (boff < 0) { con_puts("kpkg upgrade: bad HTTP response\n"); return; }
+    let blen = n - boff;
+    kpkg_copy_large(stage, (u8*)((int)stage + boff), blen);
+    if (stage[0] != (u8)0x7F || stage[1] != (u8)69 || stage[2] != (u8)76 || stage[3] != (u8)70) {
+        con_puts("kpkg upgrade: downloaded file is not a valid ELF kernel\n");
+        return;
+    }
+    con_puts("kpkg: flashing kboot MBR + kcore.elf (");
+    con_put_u64((u64)blen);
+    con_puts(" B)...\n");
+    if (!ki_write_boot_kernel()) {
+        con_puts("kpkg upgrade: disk write failed\n");
+        return;
+    }
+    con_puts("kpkg: kernel upgraded! run 'reboot' to boot new kcore.\n");
+}
+
 void cmd_kpkg(u8* args, int len) {
     if (buf_eq(args, len, "list") || len == 0) { kpkg_list(); return; }
     if (buf_eq(args, len, "update")) { kpkg_update(); return; }
+    if (buf_eq(args, len, "upgrade")) { kpkg_upgrade_kernel(); return; }
     if (buf_starts_with(args, len, "repo ")) {
         let spec = (u8*)((int)args + 5);
         let slen = len - 5;
+        if (buf_starts_with(spec, slen, "http://")) { spec = (u8*)((int)spec + 7); slen = slen - 7; }
+        if (buf_starts_with(spec, slen, "https://")) { spec = (u8*)((int)spec + 8); slen = slen - 8; }
         kpkg_parse_repo(spec, slen);
         kpkg_save_file((u8*)"/etc/kpkg.conf", 14, spec, slen);
         return;
@@ -165,6 +215,7 @@ void cmd_kpkg(u8* args, int len) {
     if (buf_starts_with(args, len, "install ")) {
         let pkg = (u8*)((int)args + 8);
         let plen = len - 8;
+        if (buf_eq(pkg, plen, "kcore")) { kpkg_upgrade_kernel(); return; }
         if (kpkg_install_remote(pkg, plen)) { return; }
         kpkg_install_builtin(pkg, plen);
         return;
@@ -173,5 +224,5 @@ void cmd_kpkg(u8* args, int len) {
         vfs_rm((u8*)((int)args + 7), len - 7);
         return;
     }
-    con_puts("usage: kpkg repo <ip[:port]> | update | list | install <pkg> | remove <file>\n");
+    con_puts("usage: kpkg repo <host> | update | upgrade | list | install <pkg> | remove <file>\n");
 }

@@ -39,6 +39,14 @@
     "repo": "https://github.com/Krumpy1337/KrumpyOS",
     "source": "kernel/gui/kwm.k"
   },
+  "kcore.elf": {
+    "version": "0.1.0",
+    "summary": "kcore x86_64 kernel image (updated via kpkg upgrade)",
+    "description": "Latest bootable pure-K x86_64 kernel image. Run 'kpkg upgrade' inside kcore to download and flash the newest kernel + kboot MBR directly to disk.",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/KrumpyOS",
+    "source": "kernel/shell/ksh.k"
+  },
   "kterm": {
     "version": "0.1.0",
     "summary": "Kitty-style GPU/framebuffer terminal for kwm (/bin/kterm)",
