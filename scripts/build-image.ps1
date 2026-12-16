@@ -30,6 +30,7 @@ $srcs = @(
     'kernel/proc/elf.k',
     'kernel/k/k_tok.k',
     'kernel/k/k_eval.k',
+    'kernel/k/kc.k',
     'kernel/editor/ked.k',
     'kernel/shell/ksh_util.k',
     'kernel/shell/ksh_cmds.k',

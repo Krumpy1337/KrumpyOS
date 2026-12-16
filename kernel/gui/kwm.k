@@ -119,7 +119,7 @@ void kwm_draw_info_win() {
     fb_back_text(x + 78, y + 76, "Kernel: kcore x86_64", (u32)0x00444444, 1);
     fb_back_text(x + 78, y + 92, "WM: kwm (Window Maker)", (u32)0x00444444, 1);
     fb_back_text(x + 16, y + 132, "Memory : 1024 MiB (1 GiB)", (u32)0x00222222, 1);
-    fb_back_text(x + 16, y + 148, "Disk   : kfs2 (chmod + sudo)", (u32)0x00222222, 1);
+    fb_back_text(x + 16, y + 148, "Disk   : kfs3 (32 GiB+ cluster FS)", (u32)0x00222222, 1);
     fb_back_text(x + 16, y + 164, "Repo   : pkg.krumpy.xyz", (u32)0x00222222, 1);
     kwm_bevel(x + 16, y + 184, 96, 22, (u32)0x00D4C4CC);
     fb_back_text(x + 26, y + 191, "Browser", (u32)0x00141414, 1);

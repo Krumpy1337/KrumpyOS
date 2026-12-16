@@ -21,6 +21,7 @@ int limit_vmm_entries() { return 513; }
 int limit_ata_spin() { return 1000000; }
 int limit_ata_words() { return 257; }
 int limit_kfs_secs() { return 65; }
+int limit_kfs_clusters() { return 8193; }
 int limit_procs() { return 17; }
 int limit_elf_phdrs() { return 17; }
 int limit_elf_pages() { return 65; }

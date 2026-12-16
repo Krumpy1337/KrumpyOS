@@ -154,6 +154,7 @@ void vfs_init() {
     vfs_mkdir((u8*)"/home", 5);
     vfs_mkdir((u8*)"/src", 4);
     ramfs_seed_file("hello.k", "int main() {\n    print(\"hello from kOS\\n\");\n    return 0;\n}\n");
+    ramfs_seed_file("/src/hello.c", "#include <stdio.h>\n\nint main() {\n    int i = 0;\n    while (i < 3) {\n        printf(\"Hello from C on kOS!\\n\");\n        i++;\n    }\n    return 0;\n}\n");
     ramfs_seed_file("/etc/motd", "kOS 0.2.0 (kcore x86_64)\n");
     ramfs_seed_file("/etc/hostname", "kos\n");
     ramfs_seed_file("/etc/version", "kOS 0.2.0 (kcore x86_64)\n");

@@ -68,6 +68,8 @@ bool ksh_exec_prefix(u8* line, int len) {
     if (buf_eq(line, len, "ked")) { cmd_kvi((u8*)"untitled.k", 10); return true; }
     if (buf_starts_with(line, len, "rm ")) { vfs_rm((u8*)((int)line + 3), len - 3); return true; }
     if (buf_starts_with(line, len, "k ")) { cmd_k_tool((u8*)((int)line + 2), len - 2); return true; }
+    if (buf_starts_with(line, len, "kc ")) { cmd_kc((u8*)((int)line + 3), len - 3); return true; }
+    if (buf_eq(line, len, "kc")) { cmd_kc(line, 0); return true; }
     return ksh_exec_prefix_net(line, len);
 }
 

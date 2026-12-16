@@ -167,10 +167,8 @@ void kinst_gui_init() {
 void kinst_gui_exec() {
     if (blk_mode == 0) { ki_g_state = 2; return; }
     if (!ki_write_boot_kernel()) { ki_g_state = 3; return; }
-    kfs_zero_sec();
-    kfs_put_u32(0, KFS2_MAGIC); kfs_put_u32(4, 2); kfs_put_u32(8, RAMFS_MAX_FILES); kfs_put_u32(12, RAMFS_SLOT_BYTES);
-    let ok = blk_write_sector(KFS_SUPER_LBA, kfs_sec);
-    assert(ok);
+    kfs_mounted = 1;
+    kfs3_format();
     ki_saved_nlen = 0;
     let nid = ramfs_find((u8*)"/etc/net.conf", 13);
     if (nid >= 0 && ramfs_dlen[nid] > 0) {
@@ -178,7 +176,6 @@ void kinst_gui_exec() {
         if (ki_saved_nlen > 63) { ki_saved_nlen = 63; }
         buf_copy(ki_saved_net, ramfs_slot_ptr(nid), ki_saved_nlen);
     }
-    kfs_mounted = 1;
     vfs_init();
     buf_copy(sys_host, ki_g_host, ki_g_hlen); sys_hlen = ki_g_hlen;
     buf_copy(sys_root_pw, ki_g_rpw, ki_g_rplen); sys_root_pwlen = ki_g_rplen;
@@ -187,7 +184,7 @@ void kinst_gui_exec() {
     ki_write_config("/etc/hostname", sys_host, sys_hlen);
     ki_write_config("/etc/user", sys_std_user, sys_std_ulen);
     if (ki_saved_nlen > 0) { ki_write_config("/etc/net.conf", ki_saved_net, ki_saved_nlen); }
-    ramfs_seed_file("/etc/fstab", "/dev/disk0  /  kfs2  rw  0 1\n");
+    ramfs_seed_file("/etc/fstab", "/dev/disk0  /  kfs3  rw  0 1\n");
     ramfs_seed_file("/etc/installed", "1\n");
     sys_save_passwd();
     kfs_sync_all();
@@ -206,7 +203,7 @@ void kinst_gui_draw_field(int x, int y, int w, char* lbl, u8* val, int vlen, int
 }
 
 void kinst_gui_draw(int x, int y, int w, int h) {
-    fb_back_text(x + 14, y + 48, "Install kOS 0.2.0 to Disk (kfs2 + kboot)", (u32)0x00114488, 1);
+    fb_back_text(x + 14, y + 48, "Install kOS 0.2.0 to Disk (kfs3 + kboot)", (u32)0x00114488, 1);
     kinst_gui_draw_field(x, y + 72, w, "Hostname:", ki_g_host, ki_g_hlen, 0, 0);
     kinst_gui_draw_field(x, y + 98, w, "Root Pass:", ki_g_rpw, ki_g_rplen, 1, 1);
     kinst_gui_draw_field(x, y + 124, w, "User Name:", ki_g_user, ki_g_ulen, 2, 0);

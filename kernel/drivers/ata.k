@@ -8,6 +8,7 @@ const ATA_STATUS = 0x1F7;
 const ATA_CMD = 0x1F7;
 
 static int ata_present;
+static u64 ata_sectors;
 
 bool ata_wait_bsy() {
     let steps = 0;
@@ -39,12 +40,20 @@ bool ata_wait_drq() {
 }
 
 void ata_drain_identify() {
+    let lo = 0;
+    let hi = 0;
     let i = 0;
     let steps = 0;
     while (steps < limit_ata_words()) {
         steps = steps + 1;
-        if (i >= 256) { return; }
-        let unused = inw((u16)ATA_DATA);
+        if (i >= 256) {
+            ata_sectors = (u64)lo | ((u64)hi << (u64)16);
+            if (ata_sectors < (u64)2048) { ata_sectors = (u64)32768; }
+            return;
+        }
+        let w = (int)inw((u16)ATA_DATA);
+        if (i == 60) { lo = w & 0xFFFF; }
+        if (i == 61) { hi = w & 0xFFFF; }
         i = i + 1;
     }
     k_warn_limit("ata_drain");

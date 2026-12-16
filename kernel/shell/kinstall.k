@@ -173,11 +173,9 @@ void cmd_kinstall() {
     } else { buf_copy(sys_user, (u8*)"root", 4); sys_ulen = 4; }
     con_puts("writing kboot MBR + kcore kernel...\n");
     if (!ki_write_boot_kernel()) { con_puts("kinstall: boot write failed\n"); return; }
-    con_puts("formatting kfs2 at LBA 512...\n");
-    kfs_zero_sec();
-    kfs_put_u32(0, KFS2_MAGIC); kfs_put_u32(4, 2); kfs_put_u32(8, RAMFS_MAX_FILES); kfs_put_u32(12, RAMFS_SLOT_BYTES);
-    let ok = blk_write_sector(KFS_SUPER_LBA, kfs_sec);
-    assert(ok);
+    con_puts("formatting kfs3 (4 KiB clusters, 32 GiB+ capable)...\n");
+    kfs_mounted = 1;
+    kfs3_format();
     ki_saved_nlen = 0;
     let nid = ramfs_find((u8*)"/etc/net.conf", 13);
     if (nid >= 0 && ramfs_dlen[nid] > 0) {
@@ -185,12 +183,11 @@ void cmd_kinstall() {
         if (ki_saved_nlen > 63) { ki_saved_nlen = 63; }
         buf_copy(ki_saved_net, ramfs_slot_ptr(nid), ki_saved_nlen);
     }
-    kfs_mounted = 1;
     vfs_init();
     ki_write_config("/etc/hostname", sys_host, sys_hlen);
     ki_write_config("/etc/user", sys_user, sys_ulen);
     if (ki_saved_nlen > 0) { ki_write_config("/etc/net.conf", ki_saved_net, ki_saved_nlen); }
-    ramfs_seed_file("/etc/fstab", "/dev/disk0  /  kfs  rw  0 1\n");
+    ramfs_seed_file("/etc/fstab", "/dev/disk0  /  kfs3  rw  0 1\n");
     kfs_sync_all();
     con_puts("kinstall: complete! eject ISO and reboot to boot from disk.\n");
 }

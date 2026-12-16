@@ -145,23 +145,24 @@ void cmd_grep(u8* args, int len) {
 
 void cmd_df() {
     let used_slots = 0;
-    let used_bytes = 0;
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
         steps = steps + 1;
         if (i >= limit_ramfs_files()) {
-            con_puts("Filesystem  Slots      Used       Avail      Mount\n");
-            con_puts("kfs2        ");
-            con_put_u64((u64)used_slots); con_puts("/64      ");
-            con_put_u64((u64)(used_bytes / 1024)); con_puts(" KiB     ");
-            con_put_u64((u64)((2097152 - used_bytes) / 1024)); con_puts(" KiB   /\n");
+            let tot_kib = kfs3_total_cl * 4;
+            let used_kib = kfs3_used_cl * 4;
+            let free_kib = tot_kib - used_kib;
+            if (free_kib < 0) { free_kib = 0; }
+            con_puts("Filesystem  Files    Total        Used        Avail       Mount\n");
+            con_puts("kfs3        ");
+            con_put_u64((u64)used_slots); con_puts("/64    ");
+            con_put_u64((u64)(tot_kib / 1024)); con_puts(" MiB     ");
+            con_put_u64((u64)used_kib); con_puts(" KiB     ");
+            con_put_u64((u64)(free_kib / 1024)); con_puts(" MiB     /\n");
             return;
         }
-        if (ramfs_used[i] != 0) {
-            used_slots = used_slots + 1;
-            used_bytes = used_bytes + ramfs_dlen[i];
-        }
+        if (ramfs_used[i] != 0) { used_slots = used_slots + 1; }
         i = i + 1;
     }
     k_warn_limit("cmd_df");

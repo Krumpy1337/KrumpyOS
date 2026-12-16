@@ -139,15 +139,38 @@ bool vscsi_init() {
 }
 
 static int blk_mode;
+static u64 blk_total_sectors;
+
+void vscsi_read_capacity() {
+    blk_total_sectors = (u64)32768;
+    if (vscsi_ready == 0) { return; }
+    vscsi_zero_req();
+    vscsi_req[0] = (u8)1;
+    vscsi_req[1] = (u8)vscsi_target;
+    vscsi_req[19] = (u8)0x25;
+    vscsi_set_desc_next(0, (u64)vscsi_req, 51, 1, 1);
+    vscsi_set_desc_next(1, (u64)vscsi_resp, 108, 3, 2);
+    vscsi_set_desc_next(2, (u64)vscsi_data, 8, 2, 0);
+    if (!vscsi_submit_wait()) { return; }
+    let b0 = (u64)vscsi_data[0];
+    let b1 = (u64)vscsi_data[1];
+    let b2 = (u64)vscsi_data[2];
+    let b3 = (u64)vscsi_data[3];
+    let last_lba = (b0 << (u64)24) | (b1 << (u64)16) | (b2 << (u64)8) | b3;
+    if (last_lba >= (u64)2048) { blk_total_sectors = last_lba + (u64)1; }
+}
 
 bool blk_init() {
     blk_mode = 0;
+    blk_total_sectors = (u64)0;
     if (vscsi_init()) {
         blk_mode = 2;
+        vscsi_read_capacity();
         return true;
     }
     if (ata_probe()) {
         blk_mode = 1;
+        blk_total_sectors = ata_sectors;
         return true;
     }
     return false;
