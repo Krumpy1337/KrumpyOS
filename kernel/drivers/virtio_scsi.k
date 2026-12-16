@@ -1,0 +1,142 @@
+const VSCSI_VENDOR = 0x1AF4;
+const VSCSI_DEVICE = 0x1004;
+
+align(4096) static u8 vscsi_vq[16384];
+align(4096) static u8 vscsi_req[128];
+align(4096) static u8 vscsi_resp[128];
+align(4096) static u8 vscsi_data[512];
+static int vscsi_io;
+static int vscsi_ready;
+static int vscsi_qsz;
+static int vscsi_used_off;
+static int vscsi_last;
+
+void vscsi_zero_req() {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if (i >= 64) { return; }
+        vscsi_req[i] = (u8)0;
+        i = i + 1;
+    }
+    k_warn_limit("vscsi_zero");
+}
+
+void vscsi_set_desc_next(int idx, u64 addr, int len, int flags, int nxt) {
+    let off = idx * 16;
+    vq_put_u32(vscsi_vq, off, (int)(addr & (u64)0xFFFFFFFF));
+    vq_put_u32(vscsi_vq, off + 4, (int)((addr >> (u64)32) & (u64)0xFFFFFFFF));
+    vq_put_u32(vscsi_vq, off + 8, len);
+    vq_put_u16(vscsi_vq, off + 12, flags);
+    vq_put_u16(vscsi_vq, off + 14, nxt);
+}
+
+bool vscsi_submit_wait() {
+    let avail_off = vscsi_qsz * 16;
+    let aidx = vq_get_u16(vscsi_vq, avail_off + 2);
+    vq_put_u16(vscsi_vq, avail_off + 4 + (aidx % vscsi_qsz) * 2, 0);
+    mfence();
+    vq_put_u16(vscsi_vq, avail_off + 2, (aidx + 1) & 0xFFFF);
+    mfence();
+    outw((u16)(vscsi_io + 0x10), (u16)2);
+    let w = 0;
+    while (w < limit_net_poll()) {
+        w = w + 1;
+        if (vq_get_u16(vscsi_vq, vscsi_used_off + 2) != vscsi_last) {
+            vscsi_last = vq_get_u16(vscsi_vq, vscsi_used_off + 2);
+            return vscsi_resp[10] == (u8)0 && vscsi_resp[11] == (u8)0;
+        }
+        pause();
+    }
+    k_warn_limit("vscsi_wait");
+    return false;
+}
+
+void vscsi_build_cdb(int opcode, int lba) {
+    vscsi_zero_req();
+    // LUN = target 0, lun 0: {1, 0, 0, 0, 0, 0, 0, 0}
+    vscsi_req[0] = (u8)1;
+    // CDB starts at offset 19 in virtio_scsi_cmd_req
+    vscsi_req[19] = (u8)opcode;
+    vscsi_req[21] = (u8)((lba >> 24) & 0xFF);
+    vscsi_req[22] = (u8)((lba >> 16) & 0xFF);
+    vscsi_req[23] = (u8)((lba >> 8) & 0xFF);
+    vscsi_req[24] = (u8)(lba & 0xFF);
+    vscsi_req[26] = (u8)0;
+    vscsi_req[27] = (u8)1;
+}
+
+bool vscsi_read_sector(int lba, u8* buf) {
+    if (vscsi_ready == 0) { return false; }
+    vscsi_build_cdb(0x28, lba);
+    vscsi_set_desc_next(0, (u64)vscsi_req, 51, 1, 1);
+    vscsi_set_desc_next(1, (u64)vscsi_resp, 108, 3, 2);
+    vscsi_set_desc_next(2, (u64)vscsi_data, 512, 2, 0);
+    if (!vscsi_submit_wait()) { return false; }
+    buf_copy(buf, vscsi_data, 512);
+    return true;
+}
+
+bool vscsi_write_sector(int lba, u8* buf) {
+    if (vscsi_ready == 0) { return false; }
+    vscsi_build_cdb(0x2A, lba);
+    buf_copy(vscsi_data, buf, 512);
+    vscsi_set_desc_next(0, (u64)vscsi_req, 51, 1, 1);
+    vscsi_set_desc_next(1, (u64)vscsi_data, 512, 1, 2);
+    vscsi_set_desc_next(2, (u64)vscsi_resp, 108, 2, 0);
+    return vscsi_submit_wait();
+}
+
+bool vscsi_init() {
+    vscsi_ready = 0;
+    vscsi_io = pci_find_io_bar0(VSCSI_VENDOR, VSCSI_DEVICE);
+    if (vscsi_io < 0) { return false; }
+    outb((u16)(vscsi_io + 0x12), (u8)0);
+    outb((u16)(vscsi_io + 0x12), (u8)1);
+    outb((u16)(vscsi_io + 0x12), (u8)3);
+    outl((u16)(vscsi_io + 0x04), (u32)0);
+    outw((u16)(vscsi_io + 0x0E), (u16)2);
+    vscsi_qsz = (int)inw((u16)(vscsi_io + 0x0C));
+    if (vscsi_qsz == 0) { return false; }
+    vscsi_used_off = vq_used_offset(vscsi_qsz);
+    outl((u16)(vscsi_io + 0x08), (u32)((u64)vscsi_vq / (u64)4096));
+    vscsi_last = 0;
+    outb((u16)(vscsi_io + 0x12), (u8)7);
+    vscsi_ready = 1;
+    // First read may clear SCSI UNIT ATTENTION on fresh boot; retry once
+    let r1 = vscsi_read_sector(0, vscsi_data);
+    if (r1) { return true; }
+    if (!vscsi_read_sector(0, vscsi_data)) {
+        vscsi_ready = 0;
+        return false;
+    }
+    return true;
+}
+
+static int blk_mode;
+
+bool blk_init() {
+    blk_mode = 0;
+    if (vscsi_init()) {
+        blk_mode = 2;
+        return true;
+    }
+    if (ata_probe()) {
+        blk_mode = 1;
+        return true;
+    }
+    return false;
+}
+
+bool blk_read_sector(int lba, u8* buf) {
+    if (blk_mode == 2) { return vscsi_read_sector(lba, buf); }
+    if (blk_mode == 1) { return ata_read_sector(lba, buf); }
+    return false;
+}
+
+bool blk_write_sector(int lba, u8* buf) {
+    if (blk_mode == 2) { return vscsi_write_sector(lba, buf); }
+    if (blk_mode == 1) { return ata_write_sector(lba, buf); }
+    return false;
+}

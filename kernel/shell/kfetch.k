@@ -73,7 +73,9 @@ void cmd_kfetch() {
     con_put_u64(pit_ticks);
     con_puts(" (100Hz)\n");
     kfetch_logo_part("            ", "FS: ");
-    if (kfs_mounted != 0) {
+    if (blk_mode == 2) {
+        con_puts("kfs (virtio-scsi) - ");
+    } else if (blk_mode == 1) {
         con_puts("kfs (ATA PIO) - ");
     } else {
         con_puts("ramfs - ");

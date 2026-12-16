@@ -66,6 +66,7 @@ void cmd_lspci() {
             con_putc((u8)58);
             pci_print_hex16(did);
             if (ven == 0x1AF4 && did == 0x1000) { con_puts("  virtio-net"); }
+            if (ven == 0x1AF4 && did == 0x1004) { con_puts("  virtio-scsi"); }
             con_putc((u8)10);
         }
         dev = dev + 1;

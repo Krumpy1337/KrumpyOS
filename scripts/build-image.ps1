@@ -14,6 +14,7 @@ $srcs = @(
     'kernel/drivers/ata.k',
     'kernel/drivers/pci.k',
     'kernel/drivers/virtio_net.k',
+    'kernel/drivers/virtio_scsi.k',
     'kernel/console/vfs.k',
     'kernel/fs/kfs.k',
     'kernel/net/net.k',

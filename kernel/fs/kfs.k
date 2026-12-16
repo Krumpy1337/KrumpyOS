@@ -1,5 +1,6 @@
 const KFS_MAGIC = 0x3153464B;
-const KFS_DATA_LBA = 8;
+const KFS_SUPER_LBA = 512;
+const KFS_DATA_LBA = 520;
 
 static u8 kfs_sec[512];
 static int kfs_mounted;
@@ -38,7 +39,7 @@ void kfs_write_dir_sec(int sec_idx, int base_slot) {
     while (steps < limit_swatch()) {
         steps = steps + 1;
         if (i >= 8) {
-            let ok = ata_write_sector(1 + sec_idx, kfs_sec);
+            let ok = blk_write_sector(KFS_SUPER_LBA + 1 + sec_idx, kfs_sec);
             assert(ok);
             return;
         }
@@ -54,7 +55,7 @@ void kfs_write_dir_sec(int sec_idx, int base_slot) {
 }
 
 void kfs_read_dir_sec(int sec_idx, int base_slot) {
-    let ok = ata_read_sector(1 + sec_idx, kfs_sec);
+    let ok = blk_read_sector(KFS_SUPER_LBA + 1 + sec_idx, kfs_sec);
     if (!ok) { return; }
     let i = 0;
     let steps = 0;
@@ -84,7 +85,7 @@ void kfs_sync_slot(int id) {
     while (steps < limit_kfs_secs()) {
         steps = steps + 1;
         if (s >= 4) { return; }
-        let ok = ata_write_sector(base_lba + s, (u8*)((int)src + s * 512));
+        let ok = blk_write_sector(base_lba + s, (u8*)((int)src + s * 512));
         assert(ok);
         s = s + 1;
     }
@@ -100,7 +101,7 @@ void kfs_load_slot(int id) {
     while (steps < limit_kfs_secs()) {
         steps = steps + 1;
         if (s >= 4) { return; }
-        let ok = ata_read_sector(base_lba + s, (u8*)((int)dst + s * 512));
+        let ok = blk_read_sector(base_lba + s, (u8*)((int)dst + s * 512));
         assert(ok);
         s = s + 1;
     }
@@ -136,12 +137,12 @@ void kfs_load_all() {
 
 void kfs_init() {
     kfs_mounted = 0;
-    if (!ata_probe()) {
+    if (!blk_init()) {
         vfs_init();
         return;
     }
     kfs_mounted = 1;
-    if (ata_read_sector(0, kfs_sec) && kfs_get_u32(0) == KFS_MAGIC) {
+    if (blk_read_sector(KFS_SUPER_LBA, kfs_sec) && kfs_get_u32(0) == KFS_MAGIC) {
         kfs_load_all();
         return;
     }
@@ -149,7 +150,7 @@ void kfs_init() {
     kfs_put_u32(0, KFS_MAGIC);
     kfs_put_u32(4, 1);
     kfs_put_u32(8, 16);
-    let ok = ata_write_sector(0, kfs_sec);
+    let ok = blk_write_sector(KFS_SUPER_LBA, kfs_sec);
     assert(ok);
     vfs_init();
     kfs_sync_all();
