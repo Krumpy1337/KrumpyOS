@@ -1,9 +1,14 @@
-static int kwm_wopen[2];
-static int kwm_wmin[2];
-static int kwm_wx[2];
-static int kwm_wy[2];
-static int kwm_ww[2];
-static int kwm_wh[2];
+const KWM_MAX_WINS = 6;
+
+static int kwm_wopen[6];
+static int kwm_wmin[6];
+static int kwm_wws[6];
+static int kwm_wx[6];
+static int kwm_wy[6];
+static int kwm_ww[6];
+static int kwm_wh[6];
+static int kwm_z[6];
+static int kwm_ws;
 static int kwm_focus;
 static int kwm_drag;
 static int kwm_resize;
@@ -17,8 +22,8 @@ static int kwm_quit;
 static int kwm_full_dirty;
 static int kwm_cur_x;
 static int kwm_cur_y;
-static int kwm_apps[8];
-static int kwm_app_cnt;
+static u64 kwm_last_sec;
+static u8 kwm_clk[8];
 
 void kwm_bevel(int x, int y, int w, int h, u32 fill) {
     fb_back_rect(x, y, w, h, fill);
@@ -29,22 +34,29 @@ void kwm_bevel(int x, int y, int w, int h, u32 fill) {
     fb_back_outline(x - 1, y - 1, w + 2, h + 2, (u32)0x00111111);
 }
 
-void kwm_scan_apps() {
-    kwm_app_cnt = 0;
+void kwm_raise(int idx) {
+    kwm_focus = idx;
+    let pos = -1;
     let i = 0;
     let steps = 0;
-    while (steps < limit_ramfs_scan()) {
+    while (steps < limit_swatch()) {
         steps = steps + 1;
-        if (i >= limit_ramfs_files()) { return; }
-        if (ramfs_used[i] != 0 && ramfs_isdir[i] == 0 && kwm_app_cnt < 8) {
-            if (buf_starts_with(ramfs_name_ptr(i), ramfs_nlen[i], "/bin/")) {
-                kwm_apps[kwm_app_cnt] = i;
-                kwm_app_cnt = kwm_app_cnt + 1;
-            }
+        if (i >= KWM_MAX_WINS) {
+            if (pos >= 0) { kwm_z[KWM_MAX_WINS - 1] = idx; }
+            return;
         }
+        if (kwm_z[i] == idx) { pos = i; }
+        else if (pos >= 0) { kwm_z[i - 1] = kwm_z[i]; }
         i = i + 1;
     }
-    k_warn_limit("kwm_scan_apps");
+    k_warn_limit("kwm_raise");
+}
+
+void kwm_open_app(int idx) {
+    kwm_wopen[idx] = 1;
+    kwm_wmin[idx] = 0;
+    kwm_wws[idx] = kwm_ws;
+    kwm_raise(idx);
 }
 
 void kwm_draw_win_frame(int idx, char* title) {
@@ -61,13 +73,12 @@ void kwm_draw_win_frame(int idx, char* title) {
     fb_back_rect(x, y + 22, w, 18, (u32)0x00D8D4D0);
     fb_back_rect(x, y + 39, w, 1, (u32)0x008A8682);
     fb_back_outline(x, y, w, h, (u32)0x00111111);
-    fb_back_text(x + 28, y + 7, title, tfg, 1);
+    fb_back_text(x + 26, y + 7, title, tfg, 1);
     fb_back_text(x + 8, y + 27, "File   Window", (u32)0x00222222, 1);
     kwm_bevel(x + 4, y + 4, 14, 14, (u32)0x00C8C4C0);
     fb_back_rect(x + 7, y + 11, 8, 2, (u32)0x00111111);
     kwm_bevel(x + w - 18, y + 4, 14, 14, (u32)0x00C8C4C0);
     fb_back_text(x + w - 15, y + 7, "X", (u32)0x00111111, 1);
-    // NeXTSTEP bottom resize bar with side grips
     fb_back_rect(x + 1, y + h - 9, w - 2, 8, (u32)0x00C8C4C0);
     fb_back_rect(x + 1, y + h - 10, w - 2, 1, (u32)0x00666360);
     fb_back_rect(x + 24, y + h - 9, 1, 8, (u32)0x00666360);
@@ -80,135 +91,176 @@ void kwm_draw_info_win() {
     let x = kwm_wx[1];
     let y = kwm_wy[1];
     kwm_draw_win_frame(1, "Welcome to kcore NeXTSTEP");
-    fb_back_rect(x + 16, y + 54, 48, 48, (u32)0x00141414);
-    fb_back_outline(x + 16, y + 54, 48, 48, (u32)0x00555555);
-    fb_back_text(x + 26, y + 70, "K", (u32)0x00FFFFFF, 2);
-    fb_back_rect(x + 16, y + 106, 48, 3, (u32)0x005BCEFA);
-    fb_back_rect(x + 16, y + 109, 48, 3, (u32)0x00F5A9B8);
-    fb_back_rect(x + 16, y + 112, 48, 3, (u32)0x00FFFFFF);
-    fb_back_rect(x + 16, y + 115, 48, 3, (u32)0x00F5A9B8);
-    fb_back_rect(x + 16, y + 118, 48, 3, (u32)0x005BCEFA);
-    fb_back_text(x + 78, y + 56, "kcore 0.1.1", (u32)0x00141414, 2);
-    fb_back_text(x + 78, y + 78, "A little pure-K OS.", (u32)0x00444444, 1);
-    fb_back_text(x + 78, y + 94, "WM: kwm (NeXTSTEP)", (u32)0x00444444, 1);
-    fb_back_text(x + 16, y + 134, "Memory : 256 MiB PMM", (u32)0x00222222, 1);
-    fb_back_text(x + 16, y + 150, "Disk   : kfs2 (64 x 32 KiB)", (u32)0x00222222, 1);
-    fb_back_text(x + 16, y + 166, "Repo   : pkg.krumpy.xyz", (u32)0x00222222, 1);
-    kwm_bevel(x + 16, y + 186, 132, 22, (u32)0x00D4C4CC);
-    fb_back_text(x + 26, y + 193, "Open kterm", (u32)0x00141414, 1);
-    kwm_bevel(x + 158, y + 186, 112, 22, (u32)0x00D4C4CC);
-    fb_back_text(x + 172, y + 193, "Text ksh", (u32)0x00141414, 1);
+    fb_back_rect(x + 16, y + 52, 48, 48, (u32)0x00141414);
+    fb_back_outline(x + 16, y + 52, 48, 48, (u32)0x00555555);
+    fb_back_text(x + 26, y + 68, "K", (u32)0x00FFFFFF, 2);
+    fb_back_rect(x + 16, y + 104, 48, 3, (u32)0x005BCEFA);
+    fb_back_rect(x + 16, y + 107, 48, 3, (u32)0x00F5A9B8);
+    fb_back_rect(x + 16, y + 110, 48, 3, (u32)0x00FFFFFF);
+    fb_back_rect(x + 16, y + 113, 48, 3, (u32)0x00F5A9B8);
+    fb_back_rect(x + 16, y + 116, 48, 3, (u32)0x005BCEFA);
+    fb_back_text(x + 78, y + 54, "kcore 0.1.1", (u32)0x00141414, 2);
+    fb_back_text(x + 78, y + 76, "A little pure-K OS.", (u32)0x00444444, 1);
+    fb_back_text(x + 78, y + 92, "WM: kwm (Window Maker)", (u32)0x00444444, 1);
+    fb_back_text(x + 16, y + 132, "Memory : 256 MiB PMM", (u32)0x00222222, 1);
+    fb_back_text(x + 16, y + 148, "Disk   : kfs2 (64 x 32 KiB)", (u32)0x00222222, 1);
+    fb_back_text(x + 16, y + 164, "Repo   : pkg.krumpy.xyz", (u32)0x00222222, 1);
+    kwm_bevel(x + 16, y + 184, 100, 22, (u32)0x00D4C4CC);
+    fb_back_text(x + 28, y + 191, "Browser", (u32)0x00141414, 1);
+    kwm_bevel(x + 124, y + 184, 96, 22, (u32)0x00D4C4CC);
+    fb_back_text(x + 144, y + 191, "Files", (u32)0x00141414, 1);
+    kwm_bevel(x + 228, y + 184, 96, 22, (u32)0x00D4C4CC);
+    fb_back_text(x + 242, y + 191, "Text ksh", (u32)0x00141414, 1);
 }
 
-void kwm_draw_dock() {
+void kwm_draw_win(int idx) {
+    if (kwm_wopen[idx] == 0 || kwm_wmin[idx] != 0 || kwm_wws[idx] != kwm_ws) { return; }
+    if (idx == 0) { kwm_draw_win_frame(0, "kterm"); kterm_draw(kwm_wx[0], kwm_wy[0], kwm_ww[0], kwm_wh[0]); return; }
+    if (idx == 1) { kwm_draw_info_win(); return; }
+    if (idx == 2) { kwm_draw_win_frame(2, "Workspace Files"); kfm_draw(kwm_wx[2], kwm_wy[2], kwm_ww[2], kwm_wh[2]); return; }
+    if (idx == 3) { kwm_draw_win_frame(3, "Calculator"); kcalc_gui_draw(kwm_wx[3], kwm_wy[3], kwm_ww[3], kwm_wh[3]); return; }
+    if (idx == 4) { kwm_draw_win_frame(4, "kweb Browser"); kweb_draw(kwm_wx[4], kwm_wy[4], kwm_ww[4], kwm_wh[4]); return; }
+    if (idx == 5) { kwm_draw_win_frame(5, "WMMon System"); kmon_draw(kwm_wx[5], kwm_wy[5], kwm_ww[5], kwm_wh[5]); }
+}
+
+void kwm_draw_clip() {
+    kwm_bevel(12, 12, 60, 52, (u32)0x00D8D4D0);
+    fb_back_rect(14, 14, 56, 13, (u32)0x00222222);
+    fb_back_text(20, 17, "WSpace", (u32)0x00FFFFFF, 1);
+    fb_back_text(18, 34, "<", (u32)0x00141414, 1);
+    fb_back_char(38, 34, (u8)(49 + kwm_ws), (u32)0x002255AA, 1);
+    fb_back_text(58, 34, ">", (u32)0x00141414, 1);
+    fb_back_text(18, 50, "Menu", (u32)0x00555555, 1);
+}
+
+void kwm_draw_dockapps() {
     let dx = fb_w - 66;
-    kwm_bevel(dx, 12, 54, 48, (u32)0x00D8D4D0);
-    fb_back_text(dx + 8, 22, "kcore", (u32)0x00141414, 1);
-    fb_back_text(dx + 10, 38, "0.1.1", (u32)0x00555555, 1);
+    // WMClock Dockapp (live MM:SS uptime)
+    let secs = (int)(pit_ticks / (u64)100);
+    let mins = (secs / 60) % 100;
+    let rem = secs % 60;
+    kwm_clk[0] = (u8)(48 + mins / 10); kwm_clk[1] = (u8)(48 + mins % 10);
+    kwm_clk[2] = (u8)58;
+    kwm_clk[3] = (u8)(48 + rem / 10); kwm_clk[4] = (u8)(48 + rem % 10);
+    kwm_bevel(dx, 10, 56, 48, (u32)0x00D8D4D0);
+    fb_back_rect(dx + 5, 15, 46, 20, (u32)0x0014181C);
+    let _cx = kterm_draw_str_px(dx + 8, 21, kwm_clk, 5, (u32)0x005BCEFA);
+    fb_back_text(dx + 6, 42, "WMClk", (u32)0x00444444, 1);
+    // WMMon Dockapp (mini RAM bar + NET LED)
+    kwm_bevel(dx, 64, 56, 48, (u32)0x00D8D4D0);
+    fb_back_rect(dx + 5, 69, 46, 20, (u32)0x0014181C);
+    let used_bar = ((pmm_used_frames * 4) * 42) / 262144;
+    if (used_bar < 4) { used_bar = 4; }
+    fb_back_rect(dx + 7, 73, used_bar, 6, (u32)0x00F5A9B8);
+    if (vnet_ready != 0) { fb_back_rect(dx + 7, 82, 8, 5, (u32)0x0055EE88); }
+    else { fb_back_rect(dx + 7, 82, 8, 5, (u32)0x00CC4444); }
+    fb_back_text(dx + 18, 81, "NET", (u32)0x00CCCCCC, 1);
+    fb_back_text(dx + 6, 96, "WMMon", (u32)0x00444444, 1);
+    // App tiles
+    kwm_bevel(dx, 118, 56, 48, (u32)0x00C8C4C0);
+    fb_back_rect(dx + 8, 124, 40, 22, (u32)0x00141414);
+    fb_back_text(dx + 14, 131, ">_", (u32)0x005BCEFA, 1);
+    fb_back_text(dx + 8, 152, "kterm", (u32)0x00141414, 1);
 
-    kwm_bevel(dx, 68, 54, 52, (u32)0x00C8C4C0);
-    fb_back_rect(dx + 8, 76, 38, 24, (u32)0x00141414);
-    fb_back_text(dx + 14, 84, ">_", (u32)0x005BCEFA, 1);
-    fb_back_text(dx + 8, 106, "kterm", (u32)0x00141414, 1);
+    kwm_bevel(dx, 172, 56, 48, (u32)0x00C8C4C0);
+    fb_back_rect(dx + 8, 178, 40, 22, (u32)0x002255AA);
+    fb_back_text(dx + 12, 185, "WWW", (u32)0x00FFFFFF, 1);
+    fb_back_text(dx + 12, 206, "kweb", (u32)0x00141414, 1);
 
-    kwm_bevel(dx, 128, 54, 52, (u32)0x00C8C4C0);
-    fb_back_rect(dx + 10, 136, 34, 24, (u32)0x00EAE6E2);
-    fb_back_outline(dx + 10, 136, 34, 24, (u32)0x00222222);
-    fb_back_text(dx + 18, 144, "K", (u32)0x00141414, 1);
-    fb_back_text(dx + 12, 166, "info", (u32)0x00141414, 1);
+    kwm_bevel(dx, 226, 56, 48, (u32)0x00C8C4C0);
+    fb_back_rect(dx + 10, 232, 36, 22, (u32)0x00EAE6E2);
+    fb_back_outline(dx + 10, 232, 36, 22, (u32)0x00222222);
+    fb_back_text(dx + 16, 239, "DIR", (u32)0x00141414, 1);
+    fb_back_text(dx + 8, 260, "Files", (u32)0x00141414, 1);
 
-    kwm_bevel(dx, 188, 54, 52, (u32)0x00C8C4C0);
-    fb_back_text(dx + 8, 206, "1080p", (u32)0x00141414, 1);
-    fb_back_text(dx + 10, 222, "mode", (u32)0x00555555, 1);
+    kwm_bevel(dx, 280, 56, 48, (u32)0x00C8C4C0);
+    fb_back_rect(dx + 10, 286, 36, 22, (u32)0x0014181C);
+    fb_back_text(dx + 14, 293, "1+2", (u32)0x00F5A9B8, 1);
+    fb_back_text(dx + 12, 314, "Calc", (u32)0x00141414, 1);
 
-    kwm_bevel(dx, 248, 54, 52, (u32)0x00D4C4CC);
-    fb_back_text(dx + 12, 266, "exit", (u32)0x00141414, 1);
-    fb_back_text(dx + 14, 282, "ksh", (u32)0x00555555, 1);
+    kwm_bevel(dx, 334, 56, 48, (u32)0x00C8C4C0);
+    fb_back_text(dx + 8, 348, "1080p", (u32)0x00141414, 1);
+    fb_back_text(dx + 10, 364, "mode", (u32)0x00555555, 1);
+
+    kwm_bevel(dx, 388, 56, 48, (u32)0x00D4C4CC);
+    fb_back_text(dx + 12, 402, "Exit", (u32)0x00141414, 1);
+    fb_back_text(dx + 14, 418, "ksh", (u32)0x00555555, 1);
 }
 
-void kwm_draw_app_label(int x, int y, int slot) {
-    let np = ramfs_name_ptr(slot);
-    let nl = ramfs_nlen[slot];
-    let j = 0;
-    let s2 = 0;
-    while (s2 < limit_ramfs_name()) {
-        s2 = s2 + 1;
-        if (j >= nl || j >= 22) { return; }
-        fb_back_char(x + j * 8, y, np[j], (u32)0x00141414, 1);
-        j = j + 1;
+void kwm_draw_miniwin(int idx, int mx) {
+    let my = fb_h - 66;
+    kwm_bevel(mx, my, 66, 42, (u32)0x00D8D4D0);
+    fb_back_rect(mx + 1, my + 1, 64, 12, (u32)0x00222222);
+    if (idx == 0) { fb_back_text(mx + 8, my + 3, "kterm", (u32)0x00FFFFFF, 1); }
+    if (idx == 1) { fb_back_text(mx + 12, my + 3, "Info", (u32)0x00FFFFFF, 1); }
+    if (idx == 2) { fb_back_text(mx + 10, my + 3, "Files", (u32)0x00FFFFFF, 1); }
+    if (idx == 3) { fb_back_text(mx + 12, my + 3, "Calc", (u32)0x00FFFFFF, 1); }
+    if (idx == 4) { fb_back_text(mx + 12, my + 3, "kweb", (u32)0x00FFFFFF, 1); }
+    if (idx == 5) { fb_back_text(mx + 8, my + 3, "WMMon", (u32)0x00FFFFFF, 1); }
+    fb_back_text(mx + 10, my + 22, "Click", (u32)0x00444444, 1);
+}
+
+void kwm_draw_miniwindows() {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (i >= KWM_MAX_WINS) { return; }
+        if (kwm_wopen[i] != 0 && kwm_wmin[i] != 0 && kwm_wws[i] == kwm_ws) {
+            kwm_draw_miniwin(i, 12 + i * 74);
+        }
+        i = i + 1;
     }
-    k_warn_limit("kwm_app_lbl");
+    k_warn_limit("kwm_minis");
 }
 
 void kwm_draw_rmenu() {
     let x = kwm_rmx;
     let y = kwm_rmy;
-    let h = 24 + (3 + kwm_app_cnt) * 22;
-    if (x + 210 > fb_w) { x = fb_w - 214; }
+    let h = 24 + 8 * 22;
+    if (x + 200 > fb_w) { x = fb_w - 204; }
     if (y + h > fb_h) { y = fb_h - h - 4; }
     kwm_rmx = x;
     kwm_rmy = y;
-    fb_back_rect(x + 4, y + 4, 210, h, (u32)0x004A5A70);
-    fb_back_rect(x, y, 210, h, (u32)0x00D8D4D0);
-    fb_back_rect(x, y, 210, 22, (u32)0x00222222);
-    fb_back_outline(x, y, 210, h, (u32)0x00111111);
-    fb_back_text(x + 8, y + 7, "Workspace Apps", (u32)0x00FFFFFF, 1);
-    kwm_bevel(x + 190, y + 4, 14, 14, (u32)0x00C8C4C0);
-    fb_back_text(x + 193, y + 7, "X", (u32)0x00111111, 1);
-    fb_back_text(x + 10, y + 28, "kterm (terminal)", (u32)0x00141414, 1);
-    fb_back_text(x + 10, y + 50, "Welcome / Info", (u32)0x00141414, 1);
-    fb_back_text(x + 10, y + 72, "Exit to ksh", (u32)0x00881122, 1);
-    let i = 0;
-    let steps = 0;
-    while (steps < limit_swatch()) {
-        steps = steps + 1;
-        if (i >= kwm_app_cnt) { return; }
-        kwm_draw_app_label(x + 10, y + 94 + i * 22, kwm_apps[i]);
-        i = i + 1;
-    }
-    k_warn_limit("kwm_draw_rmenu");
-}
-
-void kwm_draw_miniwindows() {
-    let my = fb_h - 68;
-    if (kwm_wopen[0] != 0 && kwm_wmin[0] != 0) {
-        kwm_bevel(12, my, 68, 44, (u32)0x00D8D4D0);
-        fb_back_rect(13, my + 1, 66, 12, (u32)0x00222222);
-        fb_back_text(18, my + 3, "kterm", (u32)0x00FFFFFF, 1);
-        fb_back_rect(22, my + 17, 48, 22, (u32)0x00141414);
-        fb_back_text(28, my + 24, ">_", (u32)0x005BCEFA, 1);
-    }
-    if (kwm_wopen[1] != 0 && kwm_wmin[1] != 0) {
-        kwm_bevel(88, my, 68, 44, (u32)0x00D8D4D0);
-        fb_back_rect(89, my + 1, 66, 12, (u32)0x00222222);
-        fb_back_text(98, my + 3, "Info", (u32)0x00FFFFFF, 1);
-        fb_back_rect(104, my + 17, 36, 22, (u32)0x00EAE6E2);
-        fb_back_outline(104, my + 17, 36, 22, (u32)0x00222222);
-        fb_back_text(118, my + 24, "K", (u32)0x00141414, 1);
-    }
+    fb_back_rect(x + 4, y + 4, 200, h, (u32)0x004A5A70);
+    fb_back_rect(x, y, 200, h, (u32)0x00D8D4D0);
+    fb_back_rect(x, y, 200, 22, (u32)0x00222222);
+    fb_back_outline(x, y, 200, h, (u32)0x00111111);
+    fb_back_text(x + 8, y + 7, "Workspace Menu", (u32)0x00FFFFFF, 1);
+    kwm_bevel(x + 180, y + 4, 14, 14, (u32)0x00C8C4C0);
+    fb_back_text(x + 183, y + 7, "X", (u32)0x00111111, 1);
+    fb_back_text(x + 10, y + 28, "kterm (Terminal)", (u32)0x00141414, 1);
+    fb_back_text(x + 10, y + 50, "kweb (Browser)", (u32)0x00141414, 1);
+    fb_back_text(x + 10, y + 72, "Workspace Files", (u32)0x00141414, 1);
+    fb_back_text(x + 10, y + 94, "Calculator", (u32)0x00141414, 1);
+    fb_back_text(x + 10, y + 116, "WMMon System", (u32)0x00141414, 1);
+    fb_back_text(x + 10, y + 138, "Welcome / Info", (u32)0x00141414, 1);
+    fb_back_text(x + 10, y + 160, "Switch Workspace", (u32)0x002255AA, 1);
+    fb_back_text(x + 10, y + 182, "Exit to ksh", (u32)0x00881122, 1);
 }
 
 void kwm_render() {
     fb_back_rect(0, 0, fb_w, fb_h, (u32)0x009FB6D1);
-    kwm_bevel(12, 12, 92, 22, (u32)0x00D8D4D0);
-    fb_back_text(20, 19, "Workspace", (u32)0x00141414, 1);
-    fb_back_text(14, fb_h - 18, "NeXTSTEP / kwm on kcore 0.1.1", (u32)0x00E6EEF8, 1);
-    kwm_draw_dock();
+    kwm_draw_clip();
+    fb_back_text(14, fb_h - 18, "Window Maker / kwm on kcore 0.1.1", (u32)0x00E6EEF8, 1);
+    kwm_draw_dockapps();
     kwm_draw_miniwindows();
-    let other = 1 - kwm_focus;
-    if (kwm_wopen[other] != 0 && kwm_wmin[other] == 0) {
-        if (other == 0) { kwm_draw_win_frame(0, "kterm"); kterm_draw(kwm_wx[0], kwm_wy[0], kwm_ww[0], kwm_wh[0]); }
-        else { kwm_draw_info_win(); }
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (i >= KWM_MAX_WINS) {
+            if (kwm_rmenu != 0) { kwm_draw_rmenu(); }
+            fb_present();
+            kwm_cur_x = mouse_x;
+            kwm_cur_y = mouse_y;
+            fb_front_cursor(kwm_cur_x, kwm_cur_y);
+            return;
+        }
+        kwm_draw_win(kwm_z[i]);
+        i = i + 1;
     }
-    if (kwm_wopen[kwm_focus] != 0 && kwm_wmin[kwm_focus] == 0) {
-        if (kwm_focus == 0) { kwm_draw_win_frame(0, "kterm"); kterm_draw(kwm_wx[0], kwm_wy[0], kwm_ww[0], kwm_wh[0]); }
-        else { kwm_draw_info_win(); }
-    }
-    if (kwm_rmenu != 0) { kwm_draw_rmenu(); }
-    fb_present();
-    kwm_cur_x = mouse_x;
-    kwm_cur_y = mouse_y;
-    fb_front_cursor(kwm_cur_x, kwm_cur_y);
+    k_warn_limit("kwm_render");
 }
 
 void kwm_move_cursor() {
@@ -222,46 +274,53 @@ void kwm_move_cursor() {
 void kwm_click_rmenu(int mx, int my) {
     let x = kwm_rmx;
     let y = kwm_rmy;
-    let h = 24 + (3 + kwm_app_cnt) * 22;
+    let h = 24 + 8 * 22;
     kwm_rmenu = 0;
-    if (mx < x || mx >= x + 210 || my < y || my >= y + h) { return; }
-    if (my < y + 22) { return; }
+    if (mx < x || mx >= x + 200 || my < y + 22 || my >= y + h) { return; }
     let row = (my - (y + 22)) / 22;
-    if (row == 0) { kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_focus = 0; return; }
-    if (row == 1) { kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_focus = 1; return; }
-    if (row == 2) { kwm_quit = 1; return; }
-    let aidx = row - 3;
-    if (aidx >= 0 && aidx < kwm_app_cnt) {
-        let s = kwm_apps[aidx];
-        kwm_wopen[0] = 1;
-        kwm_wmin[0] = 0;
-        kwm_focus = 0;
-        kterm_run_cmd(ramfs_name_ptr(s), ramfs_nlen[s]);
-    }
+    if (row == 0) { kwm_open_app(0); return; }
+    if (row == 1) { kwm_open_app(4); return; }
+    if (row == 2) { kwm_open_app(2); return; }
+    if (row == 3) { kwm_open_app(3); return; }
+    if (row == 4) { kwm_open_app(5); return; }
+    if (row == 5) { kwm_open_app(1); return; }
+    if (row == 6) { kwm_ws = 1 - kwm_ws; return; }
+    if (row == 7) { kwm_quit = 1; }
 }
 
 void kwm_click_dock(int mx, int my) {
     let dx = fb_w - 66;
-    if (mx < dx || mx >= dx + 54) { return; }
-    if (my >= 68 && my < 120) { kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_focus = 0; return; }
-    if (my >= 128 && my < 180) { kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_focus = 1; return; }
-    if (my >= 188 && my < 240) {
+    if (mx < dx || mx >= dx + 56) { return; }
+    if (my >= 64 && my < 112) { kwm_open_app(5); return; }
+    if (my >= 118 && my < 166) { kwm_open_app(0); return; }
+    if (my >= 172 && my < 220) { kwm_open_app(4); return; }
+    if (my >= 226 && my < 274) { kwm_open_app(2); return; }
+    if (my >= 280 && my < 328) { kwm_open_app(3); return; }
+    if (my >= 334 && my < 382) {
         if (fb_w == 1920) { let ok = fb_set_mode(1280, 720, 1); assert(ok); }
         else { let ok = fb_set_mode(1920, 1080, 1); assert(ok); }
         return;
     }
-    if (my >= 248 && my < 300) { kwm_quit = 1; }
+    if (my >= 388 && my < 436) { kwm_quit = 1; }
 }
 
 bool kwm_click_miniwin(int mx, int my) {
-    let ty = fb_h - 68;
-    if (my < ty || my >= ty + 44) { return false; }
-    if (kwm_wopen[0] != 0 && kwm_wmin[0] != 0 && mx >= 12 && mx < 80) {
-        kwm_wmin[0] = 0; kwm_focus = 0; return true;
+    let ty = fb_h - 66;
+    if (my < ty || my >= ty + 42) { return false; }
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (i >= KWM_MAX_WINS) { return false; }
+        let bx = 12 + i * 74;
+        if (kwm_wopen[i] != 0 && kwm_wmin[i] != 0 && kwm_wws[i] == kwm_ws && mx >= bx && mx < bx + 66) {
+            kwm_wmin[i] = 0;
+            kwm_raise(i);
+            return true;
+        }
+        i = i + 1;
     }
-    if (kwm_wopen[1] != 0 && kwm_wmin[1] != 0 && mx >= 88 && mx < 156) {
-        kwm_wmin[1] = 0; kwm_focus = 1; return true;
-    }
+    k_warn_limit("kwm_cmini");
     return false;
 }
 
@@ -277,41 +336,48 @@ void kwm_click_kterm_scroll(int x, int y, int w, int h, int mx, int my) {
 }
 
 bool kwm_try_win_click(int idx, int mx, int my) {
-    if (kwm_wopen[idx] == 0 || kwm_wmin[idx] != 0) { return false; }
+    if (kwm_wopen[idx] == 0 || kwm_wmin[idx] != 0 || kwm_wws[idx] != kwm_ws) { return false; }
     let x = kwm_wx[idx];
     let y = kwm_wy[idx];
     let w = kwm_ww[idx];
     let h = kwm_wh[idx];
     if (mx < x || mx >= x + w || my < y || my >= y + h) { return false; }
-    kwm_focus = idx;
+    kwm_raise(idx);
     if (my < y + 22) {
         if (mx < x + 22) { kwm_wmin[idx] = 1; return true; }
         if (mx >= x + w - 22) { kwm_wopen[idx] = 0; return true; }
-        kwm_drag = idx;
-        kwm_dox = mx - x;
-        kwm_doy = my - y;
-        return true;
+        kwm_drag = idx; kwm_dox = mx - x; kwm_doy = my - y; return true;
     }
     if (my >= y + h - 12) {
-        kwm_resize = idx;
-        kwm_dox = mx - w;
-        kwm_doy = my - h;
-        return true;
+        kwm_resize = idx; kwm_dox = mx - w; kwm_doy = my - h; return true;
     }
     if (my < y + 40) {
         if (mx < x + 44 && idx == 0) { kterm_clear(); return true; }
         if (mx >= x + 44 && mx < x + 110) { kwm_wmin[idx] = 1; return true; }
         return true;
     }
-    if (idx == 0 && mx >= x + w - 18) {
-        kwm_click_kterm_scroll(x, y, w, h, mx, my);
-        return true;
-    }
-    if (idx == 1 && my >= y + 186 && my < y + 208) {
-        if (mx >= x + 16 && mx < x + 148) { kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_focus = 0; }
-        if (mx >= x + 158 && mx < x + 270) { kwm_quit = 1; }
+    if (idx == 0 && mx >= x + w - 18) { kwm_click_kterm_scroll(x, y, w, h, mx, my); return true; }
+    if (idx == 2) { kfm_click(x, y, w, h, mx, my); return true; }
+    if (idx == 3) { kcalc_gui_click(x, y, mx, my); return true; }
+    if (idx == 4) { kweb_click(x, y, w, h, mx, my); return true; }
+    if (idx == 1 && my >= y + 184 && my < y + 206) {
+        if (mx >= x + 16 && mx < x + 116) { kwm_open_app(4); }
+        if (mx >= x + 124 && mx < x + 220) { kwm_open_app(2); }
+        if (mx >= x + 228 && mx < x + 324) { kwm_quit = 1; }
     }
     return true;
+}
+
+void kwm_click_windows(int mx, int my) {
+    let i = KWM_MAX_WINS - 1;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (i < 0) { return; }
+        if (kwm_try_win_click(kwm_z[i], mx, my)) { return; }
+        i = i - 1;
+    }
+    k_warn_limit("kwm_cwin");
 }
 
 void kwm_handle_mouse() {
@@ -321,25 +387,18 @@ void kwm_handle_mouse() {
     let rclick = rdown != 0 && (kwm_prev_btn & 2) == 0;
     kwm_prev_btn = mouse_btns;
     if (rclick) {
-        kwm_scan_apps();
-        kwm_rmenu = 1;
-        kwm_rmx = mouse_x;
-        kwm_rmy = mouse_y;
-        kwm_full_dirty = 1;
-        return;
+        kwm_rmenu = 1; kwm_rmx = mouse_x; kwm_rmy = mouse_y; kwm_full_dirty = 1; return;
     }
     if (lclick) {
         kwm_full_dirty = 1;
         if (kwm_rmenu != 0) { kwm_click_rmenu(mouse_x, mouse_y); return; }
         if (kwm_click_miniwin(mouse_x, mouse_y)) { return; }
-        if (mouse_x >= 12 && mouse_x < 104 && mouse_y >= 12 && mouse_y < 34) {
-            kwm_scan_apps(); kwm_rmenu = 1; kwm_rmx = 12; kwm_rmy = 38; return;
+        if (mouse_x >= 12 && mouse_x < 72 && mouse_y >= 12 && mouse_y < 64) {
+            if (mouse_y < 46) { kwm_ws = 1 - kwm_ws; return; }
+            kwm_rmenu = 1; kwm_rmx = 12; kwm_rmy = 68; return;
         }
-        if (mouse_x >= fb_w - 66 && mouse_y >= 68 && mouse_y < 302) { kwm_click_dock(mouse_x, mouse_y); return; }
-        if (kwm_try_win_click(kwm_focus, mouse_x, mouse_y)) { return; }
-        let o = 1 - kwm_focus;
-        let hit = kwm_try_win_click(o, mouse_x, mouse_y);
-        assert(!hit || hit);
+        if (mouse_x >= fb_w - 66 && mouse_y >= 64 && mouse_y < 438) { kwm_click_dock(mouse_x, mouse_y); return; }
+        kwm_click_windows(mouse_x, mouse_y);
         return;
     }
     if (ldown != 0 && kwm_drag >= 0) {
@@ -351,15 +410,35 @@ void kwm_handle_mouse() {
     if (ldown != 0 && kwm_resize >= 0) {
         let nw = mouse_x - kwm_dox;
         let nh = mouse_y - kwm_doy;
-        if (nw < 340) { nw = 340; }
+        let min_w = 340;
+        if (kwm_resize == 3) { min_w = 204; }
+        if (nw < min_w) { nw = min_w; }
         if (nh < 180) { nh = 180; }
         if (kwm_wx[kwm_resize] + nw > fb_w - 72) { nw = fb_w - 72 - kwm_wx[kwm_resize]; }
         if (kwm_wy[kwm_resize] + nh > fb_h - 24) { nh = fb_h - 24 - kwm_wy[kwm_resize]; }
-        kwm_ww[kwm_resize] = nw;
-        kwm_wh[kwm_resize] = nh;
-        kwm_full_dirty = 1;
+        kwm_ww[kwm_resize] = nw; kwm_wh[kwm_resize] = nh; kwm_full_dirty = 1;
     }
     if (ldown == 0) { kwm_drag = -1; kwm_resize = -1; }
+}
+
+void kwm_init_windows() {
+    kwm_ws = 0;
+    kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_wws[0] = 0; kwm_wx[0] = 86; kwm_wy[0] = 48; kwm_ww[0] = 560; kwm_wh[0] = 320;
+    kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_wws[1] = 0; kwm_wx[1] = 668; kwm_wy[1] = 48; kwm_ww[1] = 344; kwm_wh[1] = 232;
+    kwm_wopen[2] = 0; kwm_wmin[2] = 0; kwm_wws[2] = 0; kwm_wx[2] = 140; kwm_wy[2] = 120; kwm_ww[2] = 420; kwm_wh[2] = 300;
+    kwm_wopen[3] = 0; kwm_wmin[3] = 0; kwm_wws[3] = 0; kwm_wx[3] = 700; kwm_wy[3] = 300; kwm_ww[3] = 206; kwm_wh[3] = 228;
+    kwm_wopen[4] = 0; kwm_wmin[4] = 0; kwm_wws[4] = 0; kwm_wx[4] = 120; kwm_wy[4] = 74; kwm_ww[4] = 620; kwm_wh[4] = 420;
+    kwm_wopen[5] = 0; kwm_wmin[5] = 0; kwm_wws[5] = 0; kwm_wx[5] = 320; kwm_wy[5] = 180; kwm_ww[5] = 360; kwm_wh[5] = 210;
+    kwm_z[0] = 5; kwm_z[1] = 4; kwm_z[2] = 3; kwm_z[3] = 2; kwm_z[4] = 1; kwm_z[5] = 0;
+    kwm_focus = 0; kwm_drag = -1; kwm_resize = -1; kwm_rmenu = 0; kwm_prev_btn = 0; kwm_quit = 0;
+    kwm_last_sec = pit_ticks / (u64)100;
+}
+
+void kwm_route_key(u8 ch) {
+    if (kwm_wopen[kwm_focus] == 0 || kwm_wmin[kwm_focus] != 0) { return; }
+    if (kwm_focus == 0) { kterm_key(ch); kwm_full_dirty = 1; return; }
+    if (kwm_focus == 3) { kcalc_gui_key(ch); kwm_full_dirty = 1; return; }
+    if (kwm_focus == 4) { kweb_key(ch); kwm_full_dirty = 1; }
 }
 
 void kwm_run(int w, int h) {
@@ -368,10 +447,9 @@ void kwm_run(int w, int h) {
         return;
     }
     kterm_init();
-    kwm_scan_apps();
-    kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_wx[0] = 48; kwm_wy[0] = 54; kwm_ww[0] = 560; kwm_wh[0] = 320;
-    kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_wx[1] = 636; kwm_wy[1] = 54; kwm_ww[1] = 350; kwm_wh[1] = 236;
-    kwm_focus = 0; kwm_drag = -1; kwm_resize = -1; kwm_rmenu = 0; kwm_prev_btn = 0; kwm_quit = 0;
+    kweb_init();
+    kcalc_gui_init();
+    kwm_init_windows();
     kwm_full_dirty = 1;
     mouse_dirty = 0;
     let steps = 0;
@@ -384,19 +462,18 @@ void kwm_run(int w, int h) {
         }
         let ch = kboot_poll_key();
         if (ch == (u8)27) { kwm_quit = 1; }
-        if (ch != (u8)0 && ch != (u8)27 && kwm_wopen[0] != 0 && kwm_focus == 0) {
-            kterm_key(ch);
-            kwm_full_dirty = 1;
-        }
+        if (ch != (u8)0 && ch != (u8)27) { kwm_route_key(ch); }
         vmmouse_poll();
         kwm_handle_mouse();
+        let cur_sec = pit_ticks / (u64)100;
+        if (cur_sec != kwm_last_sec && kwm_drag < 0 && kwm_resize < 0) {
+            kwm_last_sec = cur_sec;
+            kwm_full_dirty = 1;
+        }
         if (kwm_full_dirty != 0 && kwm_quit == 0) {
-            kwm_full_dirty = 0;
-            mouse_dirty = 0;
-            kwm_render();
+            kwm_full_dirty = 0; mouse_dirty = 0; kwm_render();
         } else if (mouse_dirty != 0 && kwm_quit == 0) {
-            mouse_dirty = 0;
-            kwm_move_cursor();
+            mouse_dirty = 0; kwm_move_cursor();
         }
         hlt();
     }
