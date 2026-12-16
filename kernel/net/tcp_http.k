@@ -59,7 +59,7 @@ bool tcp_send_seg(int flags, u8* payload, int plen) {
     net_put_be32(net_tx, 42, tcp_ack);
     net_tx[46] = (u8)0x50;
     net_tx[47] = (u8)flags;
-    net_put_be16(net_tx, 48, 8192);
+    net_put_be16(net_tx, 48, 1460);
     net_put_be16(net_tx, 50, 0);
     net_put_be16(net_tx, 52, 0);
     if (plen > 0) { buf_copy((u8*)((int)net_tx + 54), payload, plen); }
@@ -107,13 +107,16 @@ bool http_handle_pkt() {
     let ip_tot = net_get_be16(net_rx, 16);
     let doff = (((int)net_rx[46] >> 4) & 15) * 4;
     let dlen = ip_tot - 20 - doff;
-    if (dlen > 0 && http_len + dlen < http_cap && net_get_be32(net_rx, 38) == tcp_ack) {
-        buf_copy((u8*)((int)http_dst + http_len), (u8*)((int)net_rx + 34 + doff), dlen);
-        http_len = http_len + dlen;
-        tcp_ack = tcp_ack + dlen;
+    let seq = net_get_be32(net_rx, 38);
+    if (dlen > 0) {
+        if (seq == tcp_ack && http_len + dlen < http_cap) {
+            buf_copy((u8*)((int)http_dst + http_len), (u8*)((int)net_rx + 34 + doff), dlen);
+            http_len = http_len + dlen;
+            tcp_ack = tcp_ack + dlen;
+        }
         let ok = tcp_send_seg(0x10, net_tx, 0);
     }
-    if (((int)net_rx[47] & 0x01) != 0) {
+    if (((int)net_rx[47] & 0x01) != 0 && seq + dlen == tcp_ack) {
         tcp_ack = tcp_ack + 1;
         let ok = tcp_send_seg(0x11, net_tx, 0);
         return true;

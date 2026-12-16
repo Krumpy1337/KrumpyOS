@@ -184,6 +184,12 @@ void kpkg_upgrade_kernel() {
     let boff = http_body_offset(stage, n);
     if (boff < 0) { con_puts("kpkg upgrade: bad HTTP response\n"); return; }
     let blen = n - boff;
+    if (blen < 65536) {
+        con_puts("kpkg upgrade: truncated kernel download (");
+        con_put_u64((u64)blen);
+        con_puts(" B), aborting flash\n");
+        return;
+    }
     kpkg_copy_large(stage, (u8*)((int)stage + boff), blen);
     if (stage[0] != (u8)0x7F || stage[1] != (u8)69 || stage[2] != (u8)76 || stage[3] != (u8)70) {
         con_puts("kpkg upgrade: downloaded file is not a valid ELF kernel\n");
