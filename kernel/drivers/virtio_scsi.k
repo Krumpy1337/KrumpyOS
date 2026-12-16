@@ -34,6 +34,8 @@ void vscsi_set_desc_next(int idx, u64 addr, int len, int flags, int nxt) {
 }
 
 bool vscsi_submit_wait() {
+    vscsi_resp[10] = (u8)0xFF;
+    vscsi_resp[11] = (u8)0xFF;
     let avail_off = vscsi_qsz * 16;
     let aidx = vq_get_u16(vscsi_vq, avail_off + 2);
     vq_put_u16(vscsi_vq, avail_off + 4 + (aidx % vscsi_qsz) * 2, 0);
@@ -41,13 +43,15 @@ bool vscsi_submit_wait() {
     vq_put_u16(vscsi_vq, avail_off + 2, (aidx + 1) & 0xFFFF);
     mfence();
     outw((u16)(vscsi_io + 0x10), (u16)2);
+    let t0 = pit_ticks;
     let w = 0;
-    while (w < limit_net_poll()) {
+    while (w < limit_poll_spins()) {
         w = w + 1;
         if (vq_get_u16(vscsi_vq, vscsi_used_off + 2) != vscsi_last) {
             vscsi_last = vq_get_u16(vscsi_vq, vscsi_used_off + 2);
             return vscsi_resp[10] == (u8)0 && vscsi_resp[11] == (u8)0;
         }
+        if (pit_ticks - t0 > (u64)200) { return false; }
         pause();
     }
     k_warn_limit("vscsi_wait");
@@ -80,14 +84,19 @@ bool vscsi_read_sector(int lba, u8* buf) {
     return true;
 }
 
-bool vscsi_write_sector(int lba, u8* buf) {
-    if (vscsi_ready == 0) { return false; }
+bool vscsi_write_once(int lba, u8* buf) {
     vscsi_build_cdb(0x2A, lba);
     buf_copy(vscsi_data, buf, 512);
     vscsi_set_desc_next(0, (u64)vscsi_req, 51, 1, 1);
     vscsi_set_desc_next(1, (u64)vscsi_data, 512, 1, 2);
     vscsi_set_desc_next(2, (u64)vscsi_resp, 108, 2, 0);
     return vscsi_submit_wait();
+}
+
+bool vscsi_write_sector(int lba, u8* buf) {
+    if (vscsi_ready == 0) { return false; }
+    if (vscsi_write_once(lba, buf)) { return true; }
+    return vscsi_write_once(lba, buf);
 }
 
 bool vscsi_probe_targets() {

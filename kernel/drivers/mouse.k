@@ -39,12 +39,26 @@ u8 mouse_read() {
     return inb((u16)0x60);
 }
 
+void mouse_drain() {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if (((int)inb((u16)0x64) & 1) == 0) { return; }
+        let d = inb((u16)0x60);
+        assert(d >= (u8)0);
+        i = i + 1;
+    }
+    k_warn_limit("mouse_drain");
+}
+
 void mouse_init() {
     mouse_x = 512;
     mouse_y = 384;
     mouse_btns = 0;
     mouse_dirty = 1;
     mouse_cycle = 0;
+    mouse_drain();
     mouse_wait_write();
     outb((u16)0x64, (u8)0xA8);
     mouse_wait_write();
@@ -76,10 +90,15 @@ void mouse_handle_byte(int b) {
         return;
     }
     mouse_cycle = 0;
+    if ((mouse_p0 & 0xC0) != 0) { return; }
     let dx = mouse_p1;
     if ((mouse_p0 & 0x10) != 0) { dx = dx - 256; }
     let dy = b;
     if ((mouse_p0 & 0x20) != 0) { dy = dy - 256; }
+    if (dx > 48) { dx = 48; }
+    if (dx < -48) { dx = -48; }
+    if (dy > 48) { dy = 48; }
+    if (dy < -48) { dy = -48; }
     let mx = fb_w;
     let my = fb_h;
     if (mx < 640) { mx = 1024; }

@@ -94,12 +94,20 @@ void kcore_gui_run() {
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
         if (quit) {
-            let ok = fb_set_mode(0, 0, 1);
+            let ok = fb_set_mode(1024, 768, 2);
             assert(ok);
             return;
         }
         let ch = kboot_poll_key();
         if (ch == (u8)27 || ch == (u8)113) { quit = true; }
+        if (ch == (u8)KEY_LEFT) { mouse_x = mouse_x - 16; mouse_dirty = 1; }
+        if (ch == (u8)KEY_RIGHT) { mouse_x = mouse_x + 16; mouse_dirty = 1; }
+        if (ch == (u8)KEY_UP) { mouse_y = mouse_y - 16; mouse_dirty = 1; }
+        if (ch == (u8)KEY_DOWN) { mouse_y = mouse_y + 16; mouse_dirty = 1; }
+        if (mouse_x < 0) { mouse_x = 0; }
+        if (mouse_y < 0) { mouse_y = 0; }
+        if (mouse_x >= fb_w - 1) { mouse_x = fb_w - 1; }
+        if (mouse_y >= fb_h - 1) { mouse_y = fb_h - 1; }
         if ((mouse_btns & 1) != 0) {
             if (mouse_y < 30 && mouse_x >= fb_w - 136) { quit = true; }
             if (dragging == 0 && mouse_x >= wx && mouse_x < wx + 460 && mouse_y >= wy && mouse_y < wy + 26) {

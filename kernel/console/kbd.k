@@ -188,7 +188,8 @@ void con_put_hex(u64 val) {
 }
 
 u8 kbd_read_hw() {
-    if (((int)inb((u16)KBD_STAT) & 0x01) == 0) {
+    let st = (int)inb((u16)KBD_STAT);
+    if ((st & 0x01) == 0 || (st & 0x20) != 0) {
         return (u8)0;
     }
     let sc = (int)inb((u16)KBD_DATA);
