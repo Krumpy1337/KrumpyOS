@@ -14,6 +14,8 @@ void cmd_help() {
     con_puts("  rm <file>     remove file\n");
     con_puts("  k run <file>  run K source\n");
     con_puts("  k lex <file>  tokenize K source\n");
+    con_puts("  kpkg <cmd>    package manager (list|install|remove)\n");
+    con_puts("  kinstall      install kcore base system to ATA disk\n");
     con_puts("  echo <text>   print text\n");
     con_puts("  clear         clear screen\n");
     con_puts("  kfetch        system info\n");

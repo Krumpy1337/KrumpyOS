@@ -44,7 +44,14 @@ void kfetch_swatch() {
 
 void cmd_kfetch() {
     con_putc((u8)10);
-    kfetch_logo_part("  ##   ##   ", "root@kcore\n");
+    vga_set_color(0x0B);
+    con_puts("  ##   ##   ");
+    vga_set_color(0x0E);
+    con_put_buf(sys_user, sys_ulen);
+    con_putc((u8)64);
+    con_put_buf(sys_host, sys_hlen);
+    con_putc((u8)10);
+    vga_set_color(0x0F);
     kfetch_logo_part("  ##  ##    ", "----------\n");
     kfetch_logo_part("  ## ##     ", "OS: ");
     con_puts("kcore 0.1.0 x86_64\n");
