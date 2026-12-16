@@ -78,9 +78,38 @@ u64 font8x8_alpha(int u) {
     return (u64)0x7E060C1830607E00;
 }
 
+u64 font8x8_lower(int l) {
+    if (l == 97) { return (u64)0x00003C063E663E00; }
+    if (l == 98) { return (u64)0x60607C6666667C00; }
+    if (l == 99) { return (u64)0x00003C6060603C00; }
+    if (l == 100) { return (u64)0x06063E6666663E00; }
+    if (l == 101) { return (u64)0x00003C667E603C00; }
+    if (l == 102) { return (u64)0x1C307C3030303000; }
+    if (l == 103) { return (u64)0x00003E66663E063C; }
+    if (l == 104) { return (u64)0x60607C6666666600; }
+    if (l == 105) { return (u64)0x1800381818183C00; }
+    if (l == 106) { return (u64)0x0C001C0C0C0C6C38; }
+    if (l == 107) { return (u64)0x6060666C786C6600; }
+    if (l == 108) { return (u64)0x3818181818183C00; }
+    if (l == 109) { return (u64)0x0000667F7F6B6300; }
+    if (l == 110) { return (u64)0x00007C6666666600; }
+    if (l == 111) { return (u64)0x00003C6666663C00; }
+    if (l == 112) { return (u64)0x00007C66667C6060; }
+    if (l == 113) { return (u64)0x00003E66663E0606; }
+    if (l == 114) { return (u64)0x00007C6660606000; }
+    if (l == 115) { return (u64)0x00003E603C067C00; }
+    if (l == 116) { return (u64)0x30307C3030301C00; }
+    if (l == 117) { return (u64)0x0000666666663E00; }
+    if (l == 118) { return (u64)0x00006666663C1800; }
+    if (l == 119) { return (u64)0x0000636B7F7F3600; }
+    if (l == 120) { return (u64)0x0000663C183C6600; }
+    if (l == 121) { return (u64)0x00006666663E063C; }
+    return (u64)0x00007E0C18307E00;
+}
+
 u64 font8x8_glyph(int ch) {
     if (ch >= 48 && ch <= 57) { return font8x8_dig(ch); }
     if (ch >= 65 && ch <= 90) { return font8x8_alpha(ch); }
-    if (ch >= 97 && ch <= 122) { return font8x8_alpha(ch - 32); }
+    if (ch >= 97 && ch <= 122) { return font8x8_lower(ch); }
     return font8x8_sym(ch);
 }
