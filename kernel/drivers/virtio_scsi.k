@@ -10,6 +10,7 @@ static int vscsi_ready;
 static int vscsi_qsz;
 static int vscsi_used_off;
 static int vscsi_last;
+static int vscsi_target;
 
 void vscsi_zero_req() {
     let i = 0;
@@ -55,8 +56,9 @@ bool vscsi_submit_wait() {
 
 void vscsi_build_cdb(int opcode, int lba) {
     vscsi_zero_req();
-    // LUN = target 0, lun 0: {1, 0, 0, 0, 0, 0, 0, 0}
+    // LUN = target vscsi_target, lun 0: {1, target, 0, 0, 0, 0, 0, 0}
     vscsi_req[0] = (u8)1;
+    vscsi_req[1] = (u8)vscsi_target;
     // CDB starts at offset 19 in virtio_scsi_cmd_req
     vscsi_req[19] = (u8)opcode;
     vscsi_req[21] = (u8)((lba >> 24) & 0xFF);
@@ -88,8 +90,24 @@ bool vscsi_write_sector(int lba, u8* buf) {
     return vscsi_submit_wait();
 }
 
+bool vscsi_probe_targets() {
+    let t = 0;
+    let steps = 0;
+    while (steps < limit_kfs_secs()) {
+        steps = steps + 1;
+        if (t >= 4) { return false; }
+        vscsi_target = t;
+        if (vscsi_read_sector(0, vscsi_data)) { return true; }
+        if (vscsi_read_sector(0, vscsi_data)) { return true; }
+        t = t + 1;
+    }
+    k_warn_limit("vscsi_probe");
+    return false;
+}
+
 bool vscsi_init() {
     vscsi_ready = 0;
+    vscsi_target = 0;
     vscsi_io = pci_find_io_bar0(VSCSI_VENDOR, VSCSI_DEVICE);
     if (vscsi_io < 0) { return false; }
     outb((u16)(vscsi_io + 0x12), (u8)0);
@@ -104,10 +122,7 @@ bool vscsi_init() {
     vscsi_last = 0;
     outb((u16)(vscsi_io + 0x12), (u8)7);
     vscsi_ready = 1;
-    // First read may clear SCSI UNIT ATTENTION on fresh boot; retry once
-    let r1 = vscsi_read_sector(0, vscsi_data);
-    if (r1) { return true; }
-    if (!vscsi_read_sector(0, vscsi_data)) {
+    if (!vscsi_probe_targets()) {
         vscsi_ready = 0;
         return false;
     }
