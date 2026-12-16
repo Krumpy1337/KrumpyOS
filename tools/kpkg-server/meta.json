@@ -1,0 +1,34 @@
+{
+  "hello": {
+    "version": "0.1.0",
+    "summary": "Minimal Ring-3 ELF64 hello world binary",
+    "description": "Standalone pure-K ELF64 executable compiled for kcore Ring-3 SYSCALL ABI. Verifies user-mode console output and clean exit_group.",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/kbin",
+    "source": "packages/hello.k"
+  },
+  "fib": {
+    "version": "0.1.0",
+    "summary": "Fibonacci(40) Ring-3 benchmark binary",
+    "description": "Computes fib(40) = 102334155 in a register-allocated pure-K loop and prints the result via SYS_WRITE.",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/kbin",
+    "source": "packages/fib.k"
+  },
+  "kfetch": {
+    "version": "0.1.0",
+    "summary": "Ring-3 system information utility (/bin/kfetch)",
+    "description": "Reads /etc/version, /etc/hostname, and /etc/user from kfs2 via SYS_OPENAT/SYS_READ and displays system info in a fastfetch-style layout.",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/kbin",
+    "source": "packages/kfetch_bin.k"
+  },
+  "kcalc": {
+    "version": "0.1.0",
+    "summary": "Integer calculator and switch/case test (/bin/kcalc)",
+    "description": "Standalone Ring-3 ELF64 binary exercising K switch/case codegen, assertions, and integer arithmetic.",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/kbin",
+    "source": "packages/kcalc.k"
+  }
+}
