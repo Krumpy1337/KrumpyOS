@@ -168,7 +168,7 @@ bool ksh_exec_line(u8* line, int len) {
 }
 
 void ksh_banner() {
-    con_puts("kcore 0.1.0 (x86_64)\n\n");
+    con_puts("kcore 0.1.1 (x86_64)\n\n");
 }
 
 void ksh_run() {
@@ -201,8 +201,11 @@ void kmain() {
     proc_init();
     sti();
     net_set_defaults();
+    net_load_conf();
     if (vnet_init()) {
-        let got = net_dhcp_acquire();
+        if (ramfs_find((u8*)"/etc/net.conf", 13) < 0) {
+            let got = net_dhcp_acquire();
+        }
     }
     kboot_wait_banner();
     vga_clear();

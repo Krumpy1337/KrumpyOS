@@ -181,10 +181,24 @@ bool net_ping_once(u8* dst_ip, u8* dst_mac, int seq) {
     return false;
 }
 
+void net_load_conf() {
+    let id = ramfs_find((u8*)"/etc/net.conf", 13);
+    if (id < 0 || ramfs_dlen[id] <= 0) { return; }
+    let data = ramfs_slot_ptr(id);
+    let len = sys_trim_nl(data, ramfs_dlen[id]);
+    let sp = cu_find_space(data, len);
+    if (sp <= 0 || sp + 1 >= len) { return; }
+    if (!net_parse_ip(data, sp, net_ip)) { return; }
+    if (!net_parse_ip((u8*)((int)data + sp + 1), len - sp - 1, net_gw)) { return; }
+    net_mask[0] = (u8)255; net_mask[1] = (u8)255; net_mask[2] = (u8)255; net_mask[3] = (u8)0;
+    net_dns[0] = (u8)1; net_dns[1] = (u8)1; net_dns[2] = (u8)1; net_dns[3] = (u8)1;
+    net_gw_known = 0;
+}
+
 void cmd_ifconfig_set(u8* args, int len) {
     let sp = cu_find_space(args, len);
     if (sp <= 0 || sp + 1 >= len) {
-        con_puts("usage: ifconfig <ip> <gw>  (e.g. ifconfig 10.0.0.199 10.0.0.1)\n");
+        con_puts("usage: ifconfig <ip> <gw>  (e.g. ifconfig 10.0.0.88 10.0.0.1)\n");
         return;
     }
     if (!net_parse_ip(args, sp, net_ip)) { con_puts("ifconfig: bad ip\n"); return; }
@@ -193,6 +207,7 @@ void cmd_ifconfig_set(u8* args, int len) {
     net_dns[0] = (u8)1; net_dns[1] = (u8)1; net_dns[2] = (u8)1; net_dns[3] = (u8)1;
     net_gw_known = 0;
     net_has_dhcp = 0;
+    kpkg_save_file((u8*)"/etc/net.conf", 13, args, len);
     cmd_ifconfig();
 }
 
