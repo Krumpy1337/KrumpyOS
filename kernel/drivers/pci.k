@@ -122,6 +122,42 @@ int pci_find_nic_mmio(int want_vendor) {
     return 0;
 }
 
+u64 pci_scan_bus_xhci(int bus) {
+    let dev = 0;
+    let steps = 0;
+    while (steps < limit_pci_devs()) {
+        steps = steps + 1;
+        if (dev >= 32) { return (u64)0; }
+        let id = (int)pci_read32(bus, dev, 0, 0);
+        let cls = (int)pci_read32(bus, dev, 0, 8);
+        if ((id & 0xFFFF) != 0xFFFF && (id & 0xFFFF) != 0 && ((cls >> 24) & 0xFF) == 12 && ((cls >> 16) & 0xFF) == 3 && ((cls >> 8) & 0xFF) == 48) {
+            let cmd = pci_read32(bus, dev, 0, 4);
+            pci_write32(bus, dev, 0, 4, cmd | (u32)0x06);
+            let b0 = (u64)(pci_read32(bus, dev, 0, 16) & (u32)0xFFFFFFF0);
+            let b1 = (u64)pci_read32(bus, dev, 0, 20);
+            if ((pci_read32(bus, dev, 0, 16) & (u32)6) == (u32)4) { return b0 | (b1 << (u64)32); }
+            return b0;
+        }
+        dev = dev + 1;
+    }
+    k_warn_limit("pci_scan_xhci");
+    return (u64)0;
+}
+
+u64 pci_find_xhci_mmio() {
+    let bus = 0;
+    let steps = 0;
+    while (steps < limit_pci_buses()) {
+        steps = steps + 1;
+        if (bus >= 8) { return (u64)0; }
+        let res = pci_scan_bus_xhci(bus);
+        if (res != (u64)0) { return res; }
+        bus = bus + 1;
+    }
+    k_warn_limit("pci_find_xhci");
+    return (u64)0;
+}
+
 void pci_print_hex16(int v) {
     let sh = 12;
     let steps = 0;

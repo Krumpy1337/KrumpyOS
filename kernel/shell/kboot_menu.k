@@ -10,6 +10,7 @@ void kboot_draw_menu(int secs_left) {
 }
 
 u8 kboot_poll_key() {
+    xhci_poll_kbd();
     if (serial_has_byte()) {
         let b = serial_getc_now();
         if (b == (u8)13) { return (u8)10; }

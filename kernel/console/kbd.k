@@ -255,6 +255,7 @@ u8 con_getc() {
             if (b == (u8)27) { return con_decode_serial_esc(); }
             return b;
         }
+        xhci_poll_kbd();
         let k = kbd_ring_pop();
         if (k != (u8)0) {
             return k;

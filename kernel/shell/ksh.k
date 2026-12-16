@@ -216,6 +216,7 @@ void kmain() {
     arch_irq_init();
     mouse_init();
     sti();
+    xhci_init();
     kfs_init();
     sys_load_identity();
     sys_load_passwd();

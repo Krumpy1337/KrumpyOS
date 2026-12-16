@@ -100,9 +100,12 @@ bool vmm_map_4k(u64 virt, u64 phys, u64 flags) {
 
 void vmm_map_mmio_2m(u64 phys_base, int count_2m) {
     let base = phys_base & ((u64)0 - (u64)2097152);
+    let pml4_i = (int)((base >> (u64)39) & (u64)511);
     let pdpt_i = (int)((base >> (u64)30) & (u64)511);
     let pd_start = (int)((base >> (u64)21) & (u64)511);
-    let pd = vmm_ensure_table(vmm_pdpt, pdpt_i, (u64)0);
+    let pdpt = vmm_ensure_table(vmm_pml4, pml4_i, (u64)0);
+    if ((u64)pdpt == (u64)0) { return; }
+    let pd = vmm_ensure_table(pdpt, pdpt_i, (u64)0);
     if ((u64)pd == (u64)0) { return; }
     let i = 0;
     let steps = 0;
