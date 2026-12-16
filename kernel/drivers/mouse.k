@@ -8,6 +8,12 @@ static int mouse_p0;
 static int mouse_p1;
 static int vmmouse_active;
 static int vmmouse_seen;
+static int mouse_speed;
+static int mouse_tap_en;
+static int mouse_tap_active;
+static u64 mouse_tap_t0;
+static int mouse_tap_dist;
+static int mouse_tap_pulse;
 align(16) static u8 vmm_code[48];
 static u32 vmm_out[4];
 
@@ -143,6 +149,10 @@ void mouse_init() {
     mouse_btns = 0;
     mouse_dirty = 1;
     mouse_cycle = 0;
+    mouse_speed = 2;
+    mouse_tap_en = 1;
+    mouse_tap_active = 0;
+    mouse_tap_pulse = 0;
     mouse_drain();
     mouse_wait_write();
     outb((u16)0x64, (u8)0xA8);
@@ -193,12 +203,32 @@ void mouse_handle_byte(int b) {
     let my = fb_h;
     if (mx < 640) { mx = 1024; }
     if (my < 480) { my = 768; }
-    mouse_x = mouse_x + dx;
-    mouse_y = mouse_y - dy;
+    let spd = mouse_speed;
+    if (spd < 1) { spd = 2; }
+    mouse_x = mouse_x + dx * spd;
+    mouse_y = mouse_y - dy * spd;
     if (mouse_x < 0) { mouse_x = 0; }
     if (mouse_y < 0) { mouse_y = 0; }
     if (mouse_x >= mx - 1) { mouse_x = mx - 1; }
     if (mouse_y >= my - 1) { mouse_y = my - 1; }
     mouse_btns = mouse_p0 & 7;
     mouse_dirty = 1;
+}
+
+void mouse_tap_tick() {
+    if (mouse_tap_pulse > 0) {
+        mouse_tap_pulse = mouse_tap_pulse - 1;
+        if (mouse_tap_pulse == 0) {
+            mouse_btns = mouse_btns & 6;
+            mouse_dirty = 1;
+        }
+        return;
+    }
+    if (mouse_tap_en == 0 || mouse_tap_active == 0) { return; }
+    if (pit_ticks - mouse_tap_t0 >= (u64)12) {
+        mouse_tap_active = 0;
+        mouse_btns = mouse_btns | 1;
+        mouse_tap_pulse = 2;
+        mouse_dirty = 1;
+    }
 }

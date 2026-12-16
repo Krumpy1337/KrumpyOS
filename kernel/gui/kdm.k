@@ -143,6 +143,7 @@ bool kdm_run() {
         let ch = kboot_poll_key();
         if (ch != (u8)0) { kdm_key(ch); dirty = 1; }
         vmmouse_poll();
+        mouse_tap_tick();
         let lb = mouse_btns & 1;
         if (lb != 0 && (prev_b & 1) == 0) { kdm_click(mouse_x, mouse_y); dirty = 1; }
         prev_b = mouse_btns;
@@ -240,6 +241,37 @@ void kinst_gui_click(int x, int y, int mx, int my) {
     if (mx >= x + 14 && mx < x + 184 && my >= y + 180 && my < y + 204) { kinst_gui_exec(); }
 }
 
+void kset_draw_input(int x, int y) {
+    fb_back_text(x + 14, y + 156, "Mouse Speed:", (u32)0x00114488, 1);
+    let c1 = (u32)0x00D8D4D0;
+    let c2 = (u32)0x00D8D4D0;
+    let c3 = (u32)0x00D8D4D0;
+    let c4 = (u32)0x00D8D4D0;
+    if (mouse_speed == 1) { c1 = (u32)0x00D4C4CC; }
+    if (mouse_speed == 2) { c2 = (u32)0x00D4C4CC; }
+    if (mouse_speed == 3) { c3 = (u32)0x00D4C4CC; }
+    if (mouse_speed == 4) { c4 = (u32)0x00D4C4CC; }
+    kwm_bevel(x + 14, y + 172, 64, 22, c1);
+    fb_back_text(x + 36, y + 179, "1x", (u32)0x00141414, 1);
+    kwm_bevel(x + 86, y + 172, 64, 22, c2);
+    fb_back_text(x + 108, y + 179, "2x", (u32)0x00141414, 1);
+    kwm_bevel(x + 158, y + 172, 64, 22, c3);
+    fb_back_text(x + 180, y + 179, "3x", (u32)0x00141414, 1);
+    kwm_bevel(x + 230, y + 172, 64, 22, c4);
+    fb_back_text(x + 252, y + 179, "4x", (u32)0x00141414, 1);
+
+    fb_back_text(x + 14, y + 208, "Trackpad:", (u32)0x00114488, 1);
+    let tc = (u32)0x00D8D4D0;
+    if (mouse_tap_en != 0) { tc = (u32)0x00D4C4CC; }
+    kwm_bevel(x + 14, y + 224, 172, 22, tc);
+    if (mouse_tap_en != 0) { fb_back_text(x + 26, y + 231, "Tap-to-Click: ON", (u32)0x00141414, 1); }
+    else { fb_back_text(x + 26, y + 231, "Tap-to-Click: OFF", (u32)0x00141414, 1); }
+
+    fb_back_text(x + 14, y + 260, "Network (DHCP):", (u32)0x00114488, 1);
+    kwm_bevel(x + 14, y + 276, 128, 22, (u32)0x00D4C4CC);
+    fb_back_text(x + 26, y + 283, "Renew DHCP", (u32)0x00141414, 1);
+}
+
 void kset_draw(int x, int y, int w, int h) {
     fb_back_text(x + 14, y + 48, "Display Resolution:", (u32)0x00114488, 1);
     kwm_bevel(x + 14, y + 64, 92, 22, (u32)0x00D8D4D0);
@@ -258,10 +290,7 @@ void kset_draw(int x, int y, int w, int h) {
     fb_back_text(x + 198, y + 125, "Sage", (u32)0x00FFFFFF, 1);
     kwm_bevel(x + 266, y + 118, 76, 22, (u32)0x00242230);
     fb_back_text(x + 282, y + 125, "Dark", (u32)0x00FFFFFF, 1);
-
-    fb_back_text(x + 14, y + 156, "Network (DHCP):", (u32)0x00114488, 1);
-    kwm_bevel(x + 14, y + 172, 128, 22, (u32)0x00D4C4CC);
-    fb_back_text(x + 26, y + 179, "Renew DHCP", (u32)0x00141414, 1);
+    kset_draw_input(x, y);
 }
 
 void kset_click(int x, int y, int mx, int my) {
@@ -276,7 +305,18 @@ void kset_click(int x, int y, int mx, int my) {
         if (mx >= x + 182 && mx < x + 258) { kwm_bg_col = (u32)0x0052655A; return; }
         if (mx >= x + 266 && mx < x + 342) { kwm_bg_col = (u32)0x00242230; return; }
     }
-    if (my >= y + 172 && my < y + 194 && mx >= x + 14 && mx < x + 142) {
+    if (my >= y + 172 && my < y + 194) {
+        if (mx >= x + 14 && mx < x + 78) { mouse_speed = 1; return; }
+        if (mx >= x + 86 && mx < x + 150) { mouse_speed = 2; return; }
+        if (mx >= x + 158 && mx < x + 222) { mouse_speed = 3; return; }
+        if (mx >= x + 230 && mx < x + 294) { mouse_speed = 4; return; }
+    }
+    if (my >= y + 224 && my < y + 246 && mx >= x + 14 && mx < x + 186) {
+        mouse_tap_en = 1 - mouse_tap_en;
+        mouse_tap_active = 0;
+        return;
+    }
+    if (my >= y + 276 && my < y + 298 && mx >= x + 14 && mx < x + 142) {
         let _got = net_dhcp_acquire();
     }
 }

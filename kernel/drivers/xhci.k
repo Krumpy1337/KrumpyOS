@@ -491,18 +491,43 @@ void xhci_push_key(u8 ch) {
     if (nxt != kbd_tail) { kbd_ring[kbd_head] = ch; kbd_head = nxt; }
 }
 
+void xhci_tap_track(int btns, int dx, int dy) {
+    if (mouse_tap_en == 0) { return; }
+    if (btns != 0) { mouse_tap_active = 0; mouse_tap_pulse = 0; return; }
+    let adx = dx;
+    if (adx < 0) { adx = 0 - adx; }
+    let ady = dy;
+    if (ady < 0) { ady = 0 - ady; }
+    let dist = adx + ady;
+    if (mouse_tap_active == 0) {
+        if (dist <= 4) {
+            mouse_tap_active = 1;
+            mouse_tap_t0 = pit_ticks;
+            mouse_tap_dist = dist;
+        }
+        return;
+    }
+    mouse_tap_dist = mouse_tap_dist + dist;
+    if (mouse_tap_dist > 6 || pit_ticks - mouse_tap_t0 > (u64)20) {
+        mouse_tap_active = 0;
+    }
+}
+
 void xhci_handle_mouse_evt() {
     let btns = (int)xhci_ms_buf[0] & 7;
     let dx = (int)xhci_ms_buf[1];
     if (dx >= 128) { dx = dx - 256; }
     let dy = (int)xhci_ms_buf[2];
     if (dy >= 128) { dy = dy - 256; }
+    xhci_tap_track(btns, dx, dy);
+    let spd = mouse_speed;
+    if (spd < 1) { spd = 2; }
     let mx = fb_w;
     let my = fb_h;
     if (mx < 640) { mx = 1280; }
     if (my < 480) { my = 720; }
-    mouse_x = mouse_x + dx;
-    mouse_y = mouse_y + dy;
+    mouse_x = mouse_x + dx * spd;
+    mouse_y = mouse_y + dy * spd;
     if (mouse_x < 0) { mouse_x = 0; }
     if (mouse_y < 0) { mouse_y = 0; }
     if (mouse_x >= mx - 9) { mouse_x = mx - 9; }

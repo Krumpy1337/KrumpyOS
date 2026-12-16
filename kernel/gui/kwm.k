@@ -580,7 +580,7 @@ void kwm_init_windows() {
     kwm_wopen[4] = 0; kwm_wmin[4] = 0; kwm_wmax[4] = 0; kwm_wws[4] = 0; kwm_wx[4] = 110; kwm_wy[4] = 64; kwm_ww[4] = 640; kwm_wh[4] = 430;
     kwm_wopen[5] = 0; kwm_wmin[5] = 0; kwm_wmax[5] = 0; kwm_wws[5] = 0; kwm_wx[5] = 320; kwm_wy[5] = 180; kwm_ww[5] = 360; kwm_wh[5] = 210;
     kwm_wopen[6] = 0; kwm_wmin[6] = 0; kwm_wmax[6] = 0; kwm_wws[6] = 0; kwm_wx[6] = 260; kwm_wy[6] = 120; kwm_ww[6] = 400; kwm_wh[6] = 256;
-    kwm_wopen[7] = 0; kwm_wmin[7] = 0; kwm_wmax[7] = 0; kwm_wws[7] = 0; kwm_wx[7] = 280; kwm_wy[7] = 130; kwm_ww[7] = 370; kwm_wh[7] = 230;
+    kwm_wopen[7] = 0; kwm_wmin[7] = 0; kwm_wmax[7] = 0; kwm_wws[7] = 0; kwm_wx[7] = 280; kwm_wy[7] = 100; kwm_ww[7] = 370; kwm_wh[7] = 320;
     kwm_z[0] = 7; kwm_z[1] = 6; kwm_z[2] = 5; kwm_z[3] = 4; kwm_z[4] = 3; kwm_z[5] = 2; kwm_z[6] = 1; kwm_z[7] = 0;
     kwm_focus = 0; kwm_drag = -1; kwm_resize = -1; kwm_outline_on = 0; kwm_rmenu = 0; kwm_dd_type = 0; kwm_prev_btn = 0; kwm_quit = 0;
     kwm_last_sec = pit_ticks / (u64)100;
@@ -614,6 +614,7 @@ void kwm_run(int w, int h) {
         if (ch == (u8)27) { kwm_quit = 1; }
         if (ch != (u8)0 && ch != (u8)27) { kwm_route_key(ch); }
         vmmouse_poll();
+        mouse_tap_tick();
         kwm_handle_mouse();
         let cur_sec = pit_ticks / (u64)100;
         if (cur_sec != kwm_last_sec && kwm_drag < 0 && kwm_resize < 0 && kwm_full_dirty == 0) {
