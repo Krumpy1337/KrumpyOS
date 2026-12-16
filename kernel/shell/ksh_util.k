@@ -125,7 +125,7 @@ int ksh_read_line(u8* out_buf) {
                 con_putc((u8)32);
                 con_putc((u8)8);
             }
-        } else if (ch >= (u8)32) {
+        } else if (ch >= (u8)32 && ch <= (u8)126) {
             out_buf[len] = ch;
             len = len + 1;
             con_putc(ch);
