@@ -21,6 +21,15 @@ bool ksh_exec_coreutils(u8* line, int len) {
     if (buf_starts_with(line, len, "grep ")) { cmd_grep((u8*)((int)line + 5), len - 5); return true; }
     if (buf_starts_with(line, len, "su ")) { cmd_su((u8*)((int)line + 3), len - 3); return true; }
     if (buf_starts_with(line, len, "hostname ")) { cmd_set_hostname((u8*)((int)line + 9), len - 9); return true; }
+    if (buf_starts_with(line, len, "calc ")) { cmd_calc((u8*)((int)line + 5), len - 5); return true; }
+    if (buf_starts_with(line, len, "hexdump ")) { cmd_hexdump((u8*)((int)line + 8), len - 8); return true; }
+    if (buf_starts_with(line, len, "which ")) { cmd_which((u8*)((int)line + 6), len - 6); return true; }
+    if (buf_eq(line, len, "htop") || buf_eq(line, len, "top")) { cmd_htop(); return true; }
+    if (buf_eq(line, len, "tree")) { cmd_tree(); return true; }
+    if (buf_eq(line, len, "history")) { cmd_history(); return true; }
+    if (buf_eq(line, len, "env")) { cmd_env(); return true; }
+    if (buf_eq(line, len, "cal")) { cmd_cal(); return true; }
+    if (buf_eq(line, len, "echo")) { con_putc((u8)10); return true; }
     if (buf_eq(line, len, "df")) { cmd_df(); return true; }
     if (buf_eq(line, len, "free")) { cmd_free(); return true; }
     return false;
@@ -84,7 +93,7 @@ bool ksh_exec_builtin(u8* line, int len) {
     if (buf_eq(line, len, "pwd")) { con_put_buf(vfs_cwd, vfs_cwd_len); con_putc((u8)10); return false; }
     if (buf_eq(line, len, "ls")) { vfs_ls(); return false; }
     if (buf_eq(line, len, "clear")) { cmd_clear(); return false; }
-    if (buf_eq(line, len, "kfetch")) { cmd_kfetch(); return false; }
+    if (buf_eq(line, len, "kfetch") || buf_eq(line, len, "neofetch") || buf_eq(line, len, "fastfetch")) { cmd_kfetch(); return false; }
     if (buf_eq(line, len, "ps")) { cmd_ps(); return false; }
     if (buf_eq(line, len, "elftest")) { cmd_elftest(); return false; }
     if (buf_eq(line, len, "lspci")) { cmd_lspci(); return false; }

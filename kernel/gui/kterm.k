@@ -118,27 +118,40 @@ void kterm_scroll_by(int delta, int vis_rows) {
     if (kt_scroll_off > max_off) { kt_scroll_off = max_off; }
 }
 
-void kterm_run_cmd(u8* cmd, int len) {
-    kterm_puts("$ ");
+void kterm_put_buf(u8* buf, int len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
         steps = steps + 1;
-        if (i >= len) {
-            kterm_putc((u8)10);
-            ksh_hist_add(cmd, len);
-            con_kterm_capture = 1;
-            let q = ksh_exec_builtin(cmd, len);
-            con_kterm_capture = 0;
-            kt_hpos = ksh_hist_count;
-            kt_scroll_off = 0;
-            assert(!q || q);
-            return;
-        }
-        kterm_putc(cmd[i]);
+        if (i >= len) { return; }
+        kterm_putc(buf[i]);
         i = i + 1;
     }
-    k_warn_limit("kterm_run_cmd");
+    k_warn_limit("kterm_pbuf");
+}
+
+void kterm_run_cmd(u8* cmd, int len) {
+    vga_set_color(11, 0);
+    kterm_put_buf(sys_user, sys_ulen);
+    kterm_putc((u8)64);
+    kterm_put_buf(sys_host, sys_hlen);
+    vga_set_color(15, 0);
+    kterm_putc((u8)58);
+    vga_set_color(13, 0);
+    if (vfs_cwd_len == 0) { kterm_putc((u8)47); }
+    else { kterm_put_buf(vfs_cwd, vfs_cwd_len); }
+    vga_set_color(15, 0);
+    kterm_puts("# ");
+    kterm_put_buf(cmd, len);
+    kterm_putc((u8)10);
+    ksh_hist_add(cmd, len);
+    con_kterm_capture = 1;
+    let q = ksh_exec_builtin(cmd, len);
+    con_kterm_capture = 0;
+    vga_set_color(15, 0);
+    kt_hpos = ksh_hist_count;
+    kt_scroll_off = 0;
+    assert(!q || q);
 }
 
 void kterm_insert_char(u8 ch) {
@@ -195,7 +208,15 @@ bool kterm_try_cmd_comp(u8* pref, int plen, char* cand) {
 
 bool kterm_tab_builtins(u8* pref, int plen) {
     if (kterm_try_cmd_comp(pref, plen, "help")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "echo")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "htop")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "tree")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "calc")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "hexdump")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "history")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "which")) { return true; }
     if (kterm_try_cmd_comp(pref, plen, "kfetch")) { return true; }
+    if (kterm_try_cmd_comp(pref, plen, "neofetch")) { return true; }
     if (kterm_try_cmd_comp(pref, plen, "ifconfig")) { return true; }
     if (kterm_try_cmd_comp(pref, plen, "kpkg")) { return true; }
     if (kterm_try_cmd_comp(pref, plen, "kinstall")) { return true; }
@@ -363,10 +384,36 @@ void kterm_draw_line(int x, int y, int r, int vis_cols) {
     k_warn_limit("kterm_draw_line");
 }
 
+int kterm_draw_str_px(int px, int py, u8* buf, int len, u32 col) {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if (i >= len) { return px + i * 8; }
+        fb_back_char(px + i * 8, py, buf[i], col, 1);
+        i = i + 1;
+    }
+    k_warn_limit("kterm_str_px");
+    return px;
+}
+
 void kterm_draw_prompt(int x, int py, int vis_cols) {
-    fb_back_text(x + 8, py, "$", (u32)0x005BCEFA, 1);
-    let max_show = vis_cols - 3;
-    if (max_show < 8) { max_show = 8; }
+    let px = kterm_draw_str_px(x + 8, py, sys_user, sys_ulen, (u32)0x005BCEFA);
+    fb_back_char(px, py, (u8)64, (u32)0x005BCEFA, 1);
+    px = kterm_draw_str_px(px + 8, py, sys_host, sys_hlen, (u32)0x005BCEFA);
+    fb_back_char(px, py, (u8)58, (u32)0x00FFFFFF, 1);
+    px = px + 8;
+    if (vfs_cwd_len == 0) {
+        fb_back_char(px, py, (u8)47, (u32)0x00F5A9B8, 1);
+        px = px + 8;
+    } else {
+        px = kterm_draw_str_px(px, py, vfs_cwd, vfs_cwd_len, (u32)0x00F5A9B8);
+    }
+    fb_back_text(px, py, "# ", (u32)0x00FFFFFF, 1);
+    px = px + 16;
+    let used_cols = (px - (x + 8)) / 8;
+    let max_show = vis_cols - used_cols - 1;
+    if (max_show < 6) { max_show = 6; }
     let i = 0;
     let s2 = 0;
     while (s2 < limit_line_bytes()) {
@@ -374,13 +421,13 @@ void kterm_draw_prompt(int x, int py, int vis_cols) {
         if (i >= kt_in_len || i >= max_show) {
             let cx = kt_in_cur;
             if (cx > max_show) { cx = max_show; }
-            fb_back_rect(x + 22 + cx * 8, py - 1, 7, 10, (u32)0x00F5A9B8);
+            fb_back_rect(px + cx * 8, py - 1, 7, 10, (u32)0x00F5A9B8);
             if (kt_in_cur < kt_in_len && kt_in_cur < max_show) {
-                fb_back_char(x + 22 + cx * 8, py, kt_in[kt_in_cur], (u32)0x00101218, 1);
+                fb_back_char(px + cx * 8, py, kt_in[kt_in_cur], (u32)0x00101218, 1);
             }
             return;
         }
-        fb_back_char(x + 22 + i * 8, py, kt_in[i], (u32)0x00FFFFFF, 1);
+        fb_back_char(px + i * 8, py, kt_in[i], (u32)0x00FFFFFF, 1);
         i = i + 1;
     }
     k_warn_limit("kterm_prompt");

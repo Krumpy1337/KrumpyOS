@@ -33,6 +33,7 @@ $srcs = @(
     'kernel/shell/ksh_util.k',
     'kernel/shell/ksh_cmds.k',
     'kernel/shell/ksh_coreutils.k',
+    'kernel/shell/ksh_apps.k',
     'kernel/shell/kfetch.k',
     'kernel/shell/kinstall.k',
     'kernel/shell/kpkg.k',

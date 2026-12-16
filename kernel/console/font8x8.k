@@ -4,6 +4,7 @@ u64 font8x8_sym(int ch) {
     if (ch == 33) { return (u64)0x1818181818001800; }
     if (ch == 34) { return (u64)0x6666240000000000; }
     if (ch == 35) { return (u64)0x36367F367F363600; }
+    if (ch == 36) { return (u64)0x183E603C067C1800; }
     if (ch == 37) { return (u64)0x6264081026460000; }
     if (ch == 38) { return (u64)0x386C3876DC6C7600; }
     if (ch == 39) { return (u64)0x1818300000000000; }
@@ -25,10 +26,13 @@ u64 font8x8_sym(int ch) {
     if (ch == 91) { return (u64)0x3C30303030303C00; }
     if (ch == 92) { return (u64)0xC06030180C060200; }
     if (ch == 93) { return (u64)0x3C0C0C0C0C0C3C00; }
+    if (ch == 94) { return (u64)0x10386C0000000000; }
     if (ch == 95) { return (u64)0x0000000000007E00; }
+    if (ch == 96) { return (u64)0x30180C0000000000; }
     if (ch == 123) { return (u64)0x0E18187018180E00; }
     if (ch == 124) { return (u64)0x1818181818181800; }
     if (ch == 125) { return (u64)0x7018180E18187000; }
+    if (ch == 126) { return (u64)0x0000324C00000000; }
     return (u64)0x3C66666666663C00;
 }
 
