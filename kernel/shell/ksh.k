@@ -82,6 +82,7 @@ bool ksh_exec_builtin(u8* line, int len) {
     if (buf_eq(line, len, "ls")) { vfs_ls(); return false; }
     if (buf_eq(line, len, "clear")) { cmd_clear(); return false; }
     if (buf_eq(line, len, "kfetch")) { cmd_kfetch(); return false; }
+    if (buf_eq(line, len, "gui")) { kcore_gui_run(); return false; }
     if (buf_eq(line, len, "ps")) { cmd_ps(); return false; }
     if (buf_eq(line, len, "elftest")) { cmd_elftest(); return false; }
     if (buf_eq(line, len, "lspci")) { cmd_lspci(); return false; }
@@ -186,6 +187,7 @@ void kmain() {
     vmm_init();
     arch_gdt_syscall_init();
     arch_irq_init();
+    mouse_init();
     net_set_defaults();
     if (vnet_init()) {
         let got = net_dhcp_acquire();
@@ -194,6 +196,11 @@ void kmain() {
     sys_load_identity();
     proc_init();
     sti();
+    let mode = kboot_select_mode();
+    vga_clear();
+    if (mode == 1) {
+        kcore_gui_run();
+    }
     ksh_banner();
     ksh_run();
     cmd_poweroff();

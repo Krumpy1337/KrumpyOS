@@ -64,6 +64,16 @@ interrupt void irq_kbd() {
     outb((u16)PIC1_CMD, (u8)0x20);
 }
 
+interrupt void irq_mouse() {
+    let st = (int)inb((u16)0x64);
+    if ((st & 0x21) == 0x21) {
+        let b = (int)inb((u16)0x60);
+        mouse_handle_byte(b);
+    }
+    outb((u16)PIC2_CMD, (u8)0x20);
+    outb((u16)PIC1_CMD, (u8)0x20);
+}
+
 interrupt void irq_spurious() {
     outb((u16)PIC1_CMD, (u8)0x20);
 }
@@ -94,9 +104,9 @@ void pic_remap() {
     pic_io_wait();
     outb((u16)PIC2_DATA, (u8)1);
     pic_io_wait();
-    // Unmask IRQ0 (PIT timer) and IRQ1 (PS/2 keyboard), mask all others
-    outb((u16)PIC1_DATA, (u8)0xFC);
-    outb((u16)PIC2_DATA, (u8)0xFF);
+    // Unmask IRQ0 (PIT), IRQ1 (PS/2 kbd), IRQ2 (cascade), and IRQ12 (PS/2 mouse)
+    outb((u16)PIC1_DATA, (u8)0xF8);
+    outb((u16)PIC2_DATA, (u8)0xEF);
 }
 
 void pit_init() {
@@ -133,6 +143,7 @@ void arch_irq_init() {
     idt_fill_defaults();
     idt_set_gate(32, (u64)irq_timer);
     idt_set_gate(33, (u64)irq_kbd);
+    idt_set_gate(44, (u64)irq_mouse);
     struct IdtPtr idtr;
     idtr.limit = (u16)(256 * 16 - 1);
     idtr.base = (u64)idt_table;

@@ -7,6 +7,7 @@ $srcs = @(
     'kernel/console/serial.k',
     'kernel/console/font8x8.k',
     'kernel/drivers/fb.k',
+    'kernel/drivers/mouse.k',
     'kernel/console/vga.k',
     'kernel/console/kbd.k',
     'kernel/arch/idt.k',
@@ -34,6 +35,7 @@ $srcs = @(
     'kernel/shell/kfetch.k',
     'kernel/shell/kinstall.k',
     'kernel/shell/kpkg.k',
+    'kernel/shell/kboot_menu.k',
     'kernel/shell/ksh.k'
 )
 

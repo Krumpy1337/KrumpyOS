@@ -168,7 +168,7 @@ void cmd_df() {
 }
 
 void cmd_free() {
-    let tot = 32768;
+    let tot = PMM_TOTAL_FRAMES * 4;
     let used = pmm_used_frames * 4;
     let fr = pmm_free_frames() * 4;
     con_puts("       total      used      free\n");

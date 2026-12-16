@@ -1,9 +1,9 @@
 const PMM_FRAME_SIZE = 4096;
-const PMM_TOTAL_FRAMES = 8192;
-const PMM_RESERVED_FRAMES = 2048;
+const PMM_TOTAL_FRAMES = 65536;
+const PMM_RESERVED_FRAMES = 3072;
 
-// 128 * 64 = 8192 frames = 32 MiB managed physical memory
-static u64 pmm_bitmap[128];
+// 1024 * 64 = 65536 frames = 256 MiB managed physical memory
+static u64 pmm_bitmap[1024];
 static int pmm_used_frames;
 
 void pmm_mark_used(int frame) {
@@ -34,11 +34,11 @@ void pmm_init() {
     let steps = 0;
     while (steps < limit_pmm_words()) {
         steps = steps + 1;
-        if (i >= 128) {
+        if (i >= 1024) {
             return;
         }
-        if (i < 32) {
-            // Reserve first 32 * 64 = 2048 frames (8 MiB: VGA, kernel, kfs2, stack, page tables)
+        if (i < 48) {
+            // Reserve first 48 * 64 = 3072 frames (12 MiB: kernel, kfs2, 4 MiB FB backbuffer)
             pmm_bitmap[i] = (u64)0 - (u64)1;
             pmm_used_frames = pmm_used_frames + 64;
         } else {
@@ -67,11 +67,11 @@ int pmm_find_free_bit(u64 word) {
 }
 
 u64 pmm_alloc_frame() {
-    let w = 32;
+    let w = 48;
     let steps = 0;
     while (steps < limit_pmm_words()) {
         steps = steps + 1;
-        if (w >= 128) {
+        if (w >= 1024) {
             return (u64)0;
         }
         if (pmm_bitmap[w] != ((u64)0 - (u64)1)) {

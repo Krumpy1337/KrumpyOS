@@ -1,5 +1,6 @@
 const VBE_INDEX = 0x01CE;
 const VBE_DATA = 0x01CF;
+const FB_BACKBUF_ADDR = 0x00800000;
 
 static u32* fb_ptr;
 static u64 fb_phys;
@@ -11,6 +12,115 @@ static int fb_cols;
 static int fb_rows;
 static int fb_col;
 static int fb_row;
+
+void fb_back_row(u32* bb, int row_off, int w, u32 col) {
+    let dx = 0;
+    let sx = 0;
+    while (sx < limit_fb_dim()) {
+        sx = sx + 1;
+        if (dx >= w) { return; }
+        bb[row_off + dx] = col;
+        dx = dx + 1;
+    }
+    k_warn_limit("fb_back_row");
+}
+
+void fb_back_rect(int x, int y, int w, int h, u32 col) {
+    if (w <= 0 || h <= 0) { return; }
+    let x0 = x;
+    let y0 = y;
+    let rw = w;
+    let rh = h;
+    if (x0 < 0) { rw = rw + x0; x0 = 0; }
+    if (y0 < 0) { rh = rh + y0; y0 = 0; }
+    if (x0 + rw > fb_w) { rw = fb_w - x0; }
+    if (y0 + rh > fb_h) { rh = fb_h - y0; }
+    if (rw <= 0 || rh <= 0) { return; }
+    let bb = (u32*)FB_BACKBUF_ADDR;
+    let dy = 0;
+    let steps = 0;
+    while (steps < limit_fb_dim()) {
+        steps = steps + 1;
+        if (dy >= rh) { return; }
+        fb_back_row(bb, (y0 + dy) * fb_w + x0, rw, col);
+        dy = dy + 1;
+    }
+    k_warn_limit("fb_back_rect");
+}
+
+void fb_back_outline(int x, int y, int w, int h, u32 col) {
+    fb_back_rect(x, y, w, 1, col);
+    fb_back_rect(x, y + h - 1, w, 1, col);
+    fb_back_rect(x, y, 1, h, col);
+    fb_back_rect(x + w - 1, y, 1, h, col);
+}
+
+void fb_back_glyph_row(int px, int py, int bits, u32 fg, int sc) {
+    let c = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (c >= 8) { return; }
+        if ((bits & (128 >> c)) != 0) {
+            fb_back_rect(px + c * sc, py, sc, sc, fg);
+        }
+        c = c + 1;
+    }
+    k_warn_limit("fb_bglyph_row");
+}
+
+void fb_back_char(int px, int py, u8 ch, u32 fg, int sc) {
+    let g = font8x8_glyph((int)ch);
+    let r = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (r >= 8) { return; }
+        let bits = (int)((g >> (u64)((7 - r) * 8)) & (u64)0xFF);
+        fb_back_glyph_row(px, py + r * sc, bits, fg, sc);
+        r = r + 1;
+    }
+    k_warn_limit("fb_back_char");
+}
+
+void fb_back_text(int x, int y, char* s, u32 fg, int sc) {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if ((u8)s[i] == (u8)0) { return; }
+        fb_back_char(x + i * 8 * sc, y, (u8)s[i], fg, sc);
+        i = i + 1;
+    }
+    k_warn_limit("fb_back_text");
+}
+
+void fb_back_cursor(int x, int y) {
+    fb_back_rect(x, y, 2, 14, (u32)0x00000000);
+    fb_back_rect(x + 2, y + 2, 2, 10, (u32)0x00000000);
+    fb_back_rect(x + 4, y + 4, 2, 7, (u32)0x00000000);
+    fb_back_rect(x + 6, y + 6, 2, 4, (u32)0x00000000);
+    fb_back_rect(x + 1, y + 2, 1, 10, (u32)0x00FFFFFF);
+    fb_back_rect(x + 2, y + 3, 2, 7, (u32)0x00FFFFFF);
+    fb_back_rect(x + 4, y + 5, 2, 4, (u32)0x00FFFFFF);
+    fb_back_rect(x + 6, y + 7, 1, 2, (u32)0x00FFFFFF);
+}
+
+void fb_present() {
+    if (fb_active == 0) { return; }
+    let qwords = (fb_w * fb_h) / 2;
+    let src = (u64*)FB_BACKBUF_ADDR;
+    let dst = (u64*)fb_ptr;
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_fb_pixels()) {
+        steps = steps + 1;
+        if (i >= qwords) { return; }
+        dst[i] = src[i];
+        i = i + 1;
+    }
+    k_warn_limit("fb_present");
+}
 
 void vbe_write(int idx, int val) {
     outw((u16)VBE_INDEX, (u16)idx);

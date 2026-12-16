@@ -71,7 +71,7 @@ void cmd_uptime() {
 }
 
 void cmd_mem() {
-    con_puts("pmm total : 32768 KiB (8192 frames)\n");
+    con_puts("pmm total : 262144 KiB (256 MiB, 65536 frames)\n");
     con_puts("pmm used  : ");
     con_put_u64((u64)(pmm_used_frames * 4));
     con_puts(" KiB\npmm free  : ");

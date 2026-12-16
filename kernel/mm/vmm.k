@@ -31,12 +31,12 @@ void vmm_init() {
     vmm_zero_page(vmm_pd);
     vmm_pml4[0] = (u64)vmm_pdpt | (u64)(PTE_PRESENT | PTE_WRITE | PTE_USER);
     vmm_pdpt[0] = (u64)vmm_pd | (u64)(PTE_PRESENT | PTE_WRITE | PTE_USER);
-    // Identity-map first 64 MiB with 32 x 2 MiB huge pages (0x00000000..0x03FFFFFF)
+    // Identity-map first 256 MiB with 128 x 2 MiB huge pages (0x00000000..0x0FFFFFFF)
     let i = 0;
     let steps = 0;
     while (steps < limit_vmm_entries()) {
         steps = steps + 1;
-        if (i >= 32) {
+        if (i >= 128) {
             write_cr3((u64)vmm_pml4);
             return;
         }
