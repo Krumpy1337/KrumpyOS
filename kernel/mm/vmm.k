@@ -106,7 +106,7 @@ void vmm_map_mmio_2m(u64 phys_base, int count_2m) {
     vmm_pdpt[pdpt_i] = (u64)vmm_mmio_pd | (u64)(PTE_PRESENT | PTE_WRITE);
     let i = 0;
     let steps = 0;
-    while (steps < limit_swatch()) {
+    while (steps < limit_procs()) {
         steps = steps + 1;
         if (i >= count_2m) {
             write_cr3((u64)vmm_pml4);

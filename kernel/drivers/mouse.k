@@ -7,6 +7,7 @@ static int mouse_cycle;
 static int mouse_p0;
 static int mouse_p1;
 static int vmmouse_active;
+static int vmmouse_seen;
 align(16) static u8 vmm_code[48];
 static u32 vmm_out[4];
 
@@ -66,6 +67,7 @@ void vmmouse_poll() {
     if ((st & 0x10) != 0) { b = b | 2; }
     if ((st & 0x08) != 0) { b = b | 4; }
     mouse_btns = b;
+    vmmouse_seen = 1;
     mouse_dirty = 1;
 }
 
@@ -141,7 +143,7 @@ void mouse_init() {
 }
 
 void mouse_handle_byte(int b) {
-    if (vmmouse_active != 0) {
+    if (vmmouse_seen != 0) {
         vmmouse_poll();
         return;
     }

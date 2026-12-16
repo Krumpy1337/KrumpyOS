@@ -25,17 +25,11 @@ u8 kboot_poll_key() {
 
 void kboot_wait_banner() {
     let t0 = pit_ticks;
-    let last_sec = 5;
     kboot_draw_menu(5);
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
         if ((int)((pit_ticks - t0) / (u64)100) >= 5) { return; }
-        let rem = 5 - (int)((pit_ticks - t0) / (u64)100);
-        if (rem != last_sec) {
-            last_sec = rem;
-            kboot_draw_menu(rem);
-        }
         let ch = kboot_poll_key();
         if (ch == (u8)10 || ch == (u8)49 || ch == (u8)32) { return; }
         pause();

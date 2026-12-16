@@ -108,18 +108,28 @@ void fb_back_cursor(int x, int y) {
     fb_back_rect(x + 6, y + 7, 1, 2, (u32)0x00FFFFFF);
 }
 
+void fb_present_row(u32* src, int soff, int doff) {
+    let x = 0;
+    let sx = 0;
+    while (sx < limit_fb_dim()) {
+        sx = sx + 1;
+        if (x >= fb_w) { return; }
+        fb_ptr[doff + x] = src[soff + x];
+        x = x + 1;
+    }
+    k_warn_limit("fb_present_row");
+}
+
 void fb_present() {
     if (fb_active == 0) { return; }
-    let qwords = (fb_w * fb_h) / 2;
-    let src = (u64*)FB_BACKBUF_ADDR;
-    let dst = (u64*)fb_ptr;
-    let i = 0;
+    let src = (u32*)FB_BACKBUF_ADDR;
+    let y = 0;
     let steps = 0;
-    while (steps < limit_fb_pixels()) {
+    while (steps < limit_fb_dim()) {
         steps = steps + 1;
-        if (i >= qwords) { return; }
-        dst[i] = src[i];
-        i = i + 1;
+        if (y >= fb_h) { return; }
+        fb_present_row(src, y * fb_w, y * fb_pitch);
+        y = y + 1;
     }
     k_warn_limit("fb_present");
 }
@@ -164,34 +174,22 @@ void fb_fill_rect(int x, int y, int w, int h, u32 col) {
     while (steps < limit_fb_dim()) {
         steps = steps + 1;
         if (dy >= h) { return; }
-        fb_fill_row((y + dy) * fb_w + x, w, col);
+        fb_fill_row((y + dy) * fb_pitch + x, w, col);
         dy = dy + 1;
     }
     k_warn_limit("fb_fill_rect");
 }
 
 void fb_clear() {
-    let total = fb_w * fb_h;
-    let bg = fb_palette(0);
-    let i = 0;
-    let steps = 0;
-    while (steps < limit_fb_pixels()) {
-        steps = steps + 1;
-        if (i >= total) {
-            fb_col = 0;
-            fb_row = 0;
-            return;
-        }
-        fb_ptr[i] = bg;
-        i = i + 1;
-    }
-    k_warn_limit("fb_clear");
+    fb_fill_rect(0, 0, fb_w, fb_h, fb_palette(0));
+    fb_col = 0;
+    fb_row = 0;
 }
 
 void fb_scroll() {
     let cell_h = 8 * fb_scale;
-    let shift = cell_h * fb_w;
-    let total = fb_w * fb_h;
+    let shift = cell_h * fb_pitch;
+    let total = fb_h * fb_pitch;
     let i = 0;
     let steps = 0;
     while (steps < limit_fb_pixels()) {
@@ -279,7 +277,7 @@ void fb_init_uefi_gop() {
     if (pitch < w) { pitch = w; }
     let pages2m = ((int)bi[5] + 2097151) / 2097152;
     if (pages2m < 2) { pages2m = 2; }
-    if (pages2m > 8) { pages2m = 8; }
+    if (pages2m > 16) { pages2m = 16; }
     vmm_map_mmio_2m(base, pages2m);
     fb_phys = base;
     fb_ptr = (u32*)base;
@@ -324,6 +322,7 @@ bool fb_set_mode(int w, int h, int sc) {
     vbe_write(4, 0x41);
     fb_w = w;
     fb_h = h;
+    fb_pitch = w;
     fb_scale = sc;
     fb_cols = w / (8 * sc);
     fb_rows = h / (8 * sc);
