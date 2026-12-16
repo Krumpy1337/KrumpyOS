@@ -30,5 +30,21 @@
     "author": "Krumpy1337",
     "repo": "https://github.com/Krumpy1337/kbin",
     "source": "packages/kcalc.k"
+  },
+  "kwm": {
+    "version": "0.1.0",
+    "summary": "Window Maker desktop environment for kcore (/bin/kwm)",
+    "description": "Double-buffered 1080p/720p Window Maker desktop with draggable windows, [X] close buttons, Dock, and right-click installed-apps menu. Enable on boot with: ksvc enable kwm",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/KrumpyOS",
+    "source": "kernel/gui/kwm.k"
+  },
+  "kterm": {
+    "version": "0.1.0",
+    "summary": "Kitty-style GPU/framebuffer terminal for kwm (/bin/kterm)",
+    "description": "Interactive terminal emulator window for kwm with live ksh command execution and /bin ELF64 app launching.",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/KrumpyOS",
+    "source": "kernel/gui/kterm.k"
   }
 }

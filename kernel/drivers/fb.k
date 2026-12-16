@@ -138,9 +138,10 @@ u32 fb_palette(int idx) {
     if (c == 6) { return (u32)0x00CC8833; }
     if (c == 7) { return (u32)0x00CCCCCC; }
     if (c == 10) { return (u32)0x0055EE88; }
-    if (c == 11) { return (u32)0x0055DDFF; }
+    if (c == 11) { return (u32)0x005BCEFA; }
+    if (c == 13) { return (u32)0x00F5A9B8; }
     if (c == 14) { return (u32)0x00FFDD55; }
-    return (u32)0x00F0F2F8;
+    return (u32)0x00FFFFFF;
 }
 
 void fb_fill_row(int row_off, int w, u32 col) {
@@ -273,7 +274,7 @@ bool fb_set_mode(int w, int h, int sc) {
         let bar = pci_find_mmio_bar0(0x1234, 0x1111);
         if (bar == 0) { return false; }
         fb_phys = (u64)bar & (u64)0xFFFFFFFF;
-        vmm_map_mmio_2m(fb_phys, 4);
+        vmm_map_mmio_2m(fb_phys, 5);
         fb_ptr = (u32*)fb_phys;
     }
     vbe_write(4, 0);
@@ -300,7 +301,7 @@ void cmd_res(u8* arg, int alen) {
             con_put_u64((u64)fb_w); con_putc((u8)120); con_put_u64((u64)fb_h);
             con_puts(" scale="); con_put_u64((u64)fb_scale); con_putc((u8)10);
         }
-        con_puts("modes: res text | 640x480 | 800x600 | 1024x768 | 1280x720\n");
+        con_puts("modes: res text | 640x480 | 800x600 | 1024x768 | 1280x720 | 1920x1080\n");
         return;
     }
     let sc = fb_scale;
@@ -310,7 +311,8 @@ void cmd_res(u8* arg, int alen) {
     if (buf_eq(arg, alen, "800x600")) { let ok = fb_set_mode(800, 600, sc); return; }
     if (buf_eq(arg, alen, "1024x768")) { let ok = fb_set_mode(1024, 768, sc); return; }
     if (buf_eq(arg, alen, "1280x720")) { let ok = fb_set_mode(1280, 720, sc); return; }
-    con_puts("res: unknown mode (use text, 640x480, 800x600, 1024x768, 1280x720)\n");
+    if (buf_eq(arg, alen, "1920x1080")) { let ok = fb_set_mode(1920, 1080, sc); return; }
+    con_puts("res: unknown mode (use 640x480, 800x600, 1024x768, 1280x720, 1920x1080)\n");
 }
 
 void cmd_scale(u8* arg, int alen) {

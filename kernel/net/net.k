@@ -105,9 +105,11 @@ bool net_arp_resolve(u8* target_ip, u8* out_mac) {
     buf_copy((u8*)((int)net_tx + 38), target_ip, 4);
     if (!vnet_send(net_tx, 42)) { return false; }
 
+    let t0 = pit_ticks;
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
+        if (pit_ticks - t0 > (u64)150) { return false; }
         if (vnet_recv(net_rx) >= 42 && net_get_be16(net_rx, 12) == 0x0806 && net_get_be16(net_rx, 20) == 2 && buf_eq_buf((u8*)((int)net_rx + 28), 4, target_ip, 4)) {
             buf_copy(out_mac, (u8*)((int)net_rx + 22), 6);
             return true;
@@ -157,8 +159,9 @@ bool net_ping_once(u8* dst_ip, u8* dst_mac, int seq) {
     if (!vnet_send(net_tx, 50)) { return false; }
 
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
+        if (pit_ticks - t0 > (u64)150) { return false; }
         if (vnet_recv(net_rx) >= 42 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)1 && net_rx[34] == (u8)0) {
             let dt = pit_ticks - t0;
             con_puts("reply from ");

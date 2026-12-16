@@ -39,8 +39,8 @@ void dhcp_build_base(int msg_type) {
     // Option 53: DHCP Message Type
     net_tx[282] = (u8)53; net_tx[283] = (u8)1; net_tx[284] = (u8)msg_type;
     if (msg_type == 1) {
-        net_tx[285] = (u8)55; net_tx[286] = (u8)2; net_tx[287] = (u8)1; net_tx[288] = (u8)3;
-        net_tx[289] = (u8)255;
+        net_tx[285] = (u8)55; net_tx[286] = (u8)3; net_tx[287] = (u8)1; net_tx[288] = (u8)3; net_tx[289] = (u8)6;
+        net_tx[290] = (u8)255;
     } else {
         net_tx[285] = (u8)50; net_tx[286] = (u8)4;
         buf_copy((u8*)((int)net_tx + 287), dhcp_yiaddr, 4);
@@ -73,13 +73,16 @@ void dhcp_parse_opts(int rx_len) {
 }
 
 int dhcp_wait_reply() {
+    let t0 = pit_ticks;
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (vnet_recv(net_rx) >= 285 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 68 && net_rx[42] == (u8)2) {
+        if (pit_ticks - t0 > (u64)300) { return 0; }
+        let n = vnet_recv(net_rx);
+        if (n >= 285 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 68 && net_rx[42] == (u8)2) {
             buf_copy(dhcp_yiaddr, (u8*)((int)net_rx + 58), 4);
             buf_copy(dhcp_srv_ip, (u8*)((int)net_rx + 62), 4);
-            dhcp_parse_opts(342);
+            dhcp_parse_opts(n);
             return 1;
         }
         pause();

@@ -9,6 +9,7 @@ static int kbd_shift;
 static int kbd_ctrl;
 static int kbd_e0;
 static int con_redir_slot;
+static int con_kterm_capture;
 
 u8 kbd_scancode_low(int sc) {
     if (sc == 1) { return (u8)27; }
@@ -87,6 +88,10 @@ u8 kbd_apply_shift(u8 ch) {
 }
 
 void con_putc(u8 ch) {
+    if (con_kterm_capture != 0) {
+        kterm_putc(ch);
+        return;
+    }
     if (con_redir_slot >= 0) {
         let pos = ramfs_dlen[con_redir_slot];
         if (pos < RAMFS_SLOT_BYTES - 1) {

@@ -74,9 +74,11 @@ bool tcp_connect(u8* ip, int port) {
     tcp_seq = 0x100000;
     tcp_ack = 0;
     if (!tcp_send_seg(0x02, net_tx, 0)) { return false; }
+    let t0 = pit_ticks;
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
+        if (pit_ticks - t0 > (u64)200) { return false; }
         if (vnet_recv(net_rx) >= 54 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)6 && net_get_be16(net_rx, 36) == tcp_sport && ((int)net_rx[47] & 0x12) == 0x12) {
             tcp_seq = tcp_seq + 1;
             tcp_ack = net_get_be32(net_rx, 38) + 1;
@@ -159,10 +161,11 @@ int http_get_port(u8* host, int hlen, int port, u8* path, int plen) {
     tcp_seq = tcp_seq + r;
 
     let done = false;
+    let t0 = pit_ticks;
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (done) { return http_len; }
+        if (done || pit_ticks - t0 > (u64)300) { return http_len; }
         done = http_handle_pkt();
         pause();
     }

@@ -35,6 +35,8 @@ $srcs = @(
     'kernel/shell/kfetch.k',
     'kernel/shell/kinstall.k',
     'kernel/shell/kpkg.k',
+    'kernel/gui/kterm.k',
+    'kernel/gui/kwm.k',
     'kernel/shell/kboot_menu.k',
     'kernel/shell/ksh.k'
 )

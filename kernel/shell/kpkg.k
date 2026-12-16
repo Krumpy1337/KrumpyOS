@@ -94,7 +94,7 @@ bool kpkg_install_remote(u8* pkg, int plen) {
     if (boff < 0) { return false; }
     let body = (u8*)((int)http_buf + boff);
     let blen = n - boff;
-    if (blen >= 4 && body[0] == (u8)0x7F && body[1] == (u8)69 && body[2] == (u8)76 && body[3] == (u8)70) {
+    if ((blen >= 4 && body[0] == (u8)0x7F && body[1] == (u8)69 && body[2] == (u8)76 && body[3] == (u8)70) || buf_eq(pkg, plen, "kwm") || buf_eq(pkg, plen, "kterm")) {
         buf_copy(kpkg_path, (u8*)"/bin/", 5);
         buf_copy((u8*)((int)kpkg_path + 5), pkg, clen);
         kpkg_save_file(kpkg_path, 5 + clen, body, blen);
@@ -113,12 +113,25 @@ void kpkg_list() {
         con_putc((u8)10);
     }
     con_puts("built-in packages:\n");
+    con_puts("  kwm      Window Maker desktop environment (/bin/kwm)\n");
+    con_puts("  kterm    Kitty-style terminal for kwm (/bin/kterm)\n");
     con_puts("  fib      fibonacci calculator (fib.k)\n");
     con_puts("  bench    loop benchmark (bench.k)\n");
     con_puts("  sysinfo  cpu & tsc report (sysinfo.k)\n");
 }
 
 void kpkg_install_builtin(u8* pkg, int plen) {
+    if (buf_eq(pkg, plen, "kwm")) {
+        let s = "kwm 0.1.0 Window Maker desktop environment\n";
+        kpkg_save_file((u8*)"/bin/kwm", 8, (u8*)s, cstr_len(s));
+        con_puts("tip: run 'kwm' (or 'kwm 1080p'), or 'ksvc enable kwm' to auto-start on boot\n");
+        return;
+    }
+    if (buf_eq(pkg, plen, "kterm")) {
+        let s = "kterm 0.1.0 Kitty-style terminal\n";
+        kpkg_save_file((u8*)"/bin/kterm", 10, (u8*)s, cstr_len(s));
+        return;
+    }
     if (buf_eq(pkg, plen, "fib")) {
         let s = "int main() {\n    let a = 0; let b = 1;\n    for (let i = 0; i < 10; i += 1) { let t = a + b; a = b; b = t; }\n    print(\"fib(10) = \"); print_int(a); print(\"\\n\"); return a;\n}\n";
         kpkg_save_file((u8*)"fib.k", 5, (u8*)s, cstr_len(s));

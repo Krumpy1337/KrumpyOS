@@ -16,72 +16,67 @@ int kfetch_count_files() {
     return count;
 }
 
-void kfetch_logo_part(char* art, char* label) {
-    vga_set_color(0x0B);
+void kfetch_logo_part(int col, char* art, int lcol, char* label) {
+    vga_set_color(col);
     con_puts(art);
-    vga_set_color(0x0E);
+    vga_set_color(lcol);
     con_puts(label);
     vga_set_color(0x0F);
 }
 
 void kfetch_swatch() {
-    con_puts("              ");
-    let c = 1;
-    let steps = 0;
-    while (steps < limit_swatch()) {
-        steps = steps + 1;
-        if (c > 7) {
-            vga_set_color(0x0F);
-            con_putc((u8)10);
-            return;
-        }
-        vga_set_color(c | (c << 4));
-        con_puts("  ");
-        c = c + 1;
-    }
-    k_warn_limit("kfetch_swatch");
+    con_puts("            ");
+    vga_set_color(0xBB); con_puts("   ");
+    vga_set_color(0xDD); con_puts("   ");
+    vga_set_color(0xFF); con_puts("   ");
+    vga_set_color(0xDD); con_puts("   ");
+    vga_set_color(0xBB); con_puts("   ");
+    vga_set_color(0x0F);
+    con_putc((u8)10);
 }
 
 void cmd_kfetch() {
     con_putc((u8)10);
     vga_set_color(0x0B);
     con_puts("  ##   ##   ");
-    vga_set_color(0x0E);
+    vga_set_color(0x0D);
     con_put_buf(sys_user, sys_ulen);
+    vga_set_color(0x0F);
     con_putc((u8)64);
+    vga_set_color(0x0B);
     con_put_buf(sys_host, sys_hlen);
     con_putc((u8)10);
     vga_set_color(0x0F);
-    kfetch_logo_part("  ##  ##    ", "----------\n");
-    kfetch_logo_part("  ## ##     ", "OS: ");
+    kfetch_logo_part(0x0D, "  ##  ##    ", 0x0F, "----------\n");
+    kfetch_logo_part(0x0D, "  ## ##     ", 0x0B, "OS: ");
     con_puts("kcore 0.1.0 x86_64\n");
-    kfetch_logo_part("  ####      ", "Shell: ");
+    kfetch_logo_part(0x0F, "  ####      ", 0x0D, "Shell: ");
     con_puts("ksh\n");
-    kfetch_logo_part("  ## ##     ", "Editor: ");
+    kfetch_logo_part(0x0D, "  ## ##     ", 0x0F, "Editor: ");
     con_puts("ked\n");
-    kfetch_logo_part("  ##  ##    ", "CPU: ");
+    kfetch_logo_part(0x0D, "  ##  ##    ", 0x0D, "CPU: ");
     con_puts("x86_64 (cpuid leaf ");
     con_put_u64((u64)cpuid_eax((u32)0));
     con_puts(")\n");
-    kfetch_logo_part("  ##   ##   ", "CR3: ");
+    kfetch_logo_part(0x0B, "  ##   ##   ", 0x0B, "CR3: ");
     con_put_hex(read_cr3());
     con_putc((u8)10);
-    kfetch_logo_part("            ", "Memory: ");
+    kfetch_logo_part(0x0B, "            ", 0x0D, "Memory: ");
     con_put_u64((u64)(pmm_used_frames * 4));
-    con_puts(" / 32768 KiB\n");
-    kfetch_logo_part("            ", "Ticks: ");
+    con_puts(" / 262144 KiB\n");
+    kfetch_logo_part(0x0B, "            ", 0x0F, "Ticks: ");
     con_put_u64(pit_ticks);
     con_puts(" (100Hz)\n");
-    kfetch_logo_part("            ", "FS: ");
+    kfetch_logo_part(0x0B, "            ", 0x0B, "FS: ");
     if (blk_mode == 2) {
-        con_puts("kfs (virtio-scsi) - ");
+        con_puts("kfs2 (virtio-scsi) - ");
     } else if (blk_mode == 1) {
-        con_puts("kfs (ATA PIO) - ");
+        con_puts("kfs2 (ATA PIO) - ");
     } else {
         con_puts("ramfs - ");
     }
     con_put_u64((u64)kfetch_count_files());
-    con_puts(" / 16 files\n");
+    con_puts(" / 64 files\n");
     kfetch_swatch();
     con_putc((u8)10);
 }

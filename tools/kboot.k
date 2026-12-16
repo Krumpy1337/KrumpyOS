@@ -258,6 +258,62 @@ void kb_copy_elf(int elf_sz) {
     print("kboot: copy limit\n");
 }
 
+void kb_emit_hybrid_mbr(int cd_secs, int total_secs, int entry_va) {
+    let base = iso_len;
+    let chunks = (cd_secs + 15) / 16;
+    // 16-bit Real Mode MBR at 0x7C00: read kcore.elf in 64x512B (32 KiB) chunks from LBA 88
+    kb_u8(0x31); kb_u8(0xC0);
+    kb_u8(0x8E); kb_u8(0xD8); kb_u8(0x8E); kb_u8(0xC0); kb_u8(0x8E); kb_u8(0xD0);
+    kb_u8(0xBC); kb_u16(0x7C00); kb_u8(0xFB);
+    kb_u8(0xE4); kb_u8(0x92); kb_u8(0x0C); kb_u8(0x02); kb_u8(0xE6); kb_u8(0x92);
+    kb_u8(0xB9); kb_u16(chunks);
+    let loop_off = iso_len;
+    kb_u8(0x51);
+    kb_u8(0xBE); kb_u16(0x7D00);
+    kb_u8(0xB4); kb_u8(0x42);
+    kb_u8(0xCD); kb_u8(0x13);
+    kb_u8(0x81); kb_u8(0x06); kb_u16(0x7D06); kb_u16(0x0800);
+    kb_u8(0x83); kb_u8(0x06); kb_u16(0x7D08); kb_u8(64);
+    kb_u8(0x59);
+    kb_u8(0xE2); kb_u8((loop_off - (iso_len + 1)) & 0xFF);
+    kb_u8(0xFA);
+    kb_u8(0x0F); kb_u8(0x01); kb_u8(0x16); kb_u16(0x7D20);
+    kb_u8(0x0F); kb_u8(0x20); kb_u8(0xC0); kb_u8(0x0C); kb_u8(0x01); kb_u8(0x0F); kb_u8(0x22); kb_u8(0xC0);
+    kb_u8(0x66); kb_u8(0xEA); kb_u32(0x7C60); kb_u16(0x0008);
+    kb_zeros(0x60 - (iso_len - base));
+    // 32-bit PM at 0x7C60
+    kb_u8(0x66); kb_u8(0xB8); kb_u16(0x0010);
+    kb_u8(0x8E); kb_u8(0xD8); kb_u8(0x8E); kb_u8(0xC0); kb_u8(0x8E); kb_u8(0xD0);
+    kb_u8(0xBC); kb_u32(0x90000); kb_u8(0xFC);
+    kb_u8(0xBE); kb_u32(0x10000 + elf32_u32(56));
+    kb_u8(0xBF); kb_u32(elf32_u32(60));
+    kb_u8(0xB9); kb_u32(elf32_u32(68)); kb_u8(0xF3); kb_u8(0xA4);
+    kb_u8(0xBE); kb_u32(0x10000 + elf32_u32(88));
+    kb_u8(0xBF); kb_u32(elf32_u32(92));
+    kb_u8(0xB9); kb_u32(elf32_u32(100)); kb_u8(0xF3); kb_u8(0xA4);
+    kb_u8(0x31); kb_u8(0xC0);
+    kb_u8(0xBF); kb_u32(elf32_u32(124));
+    kb_u8(0xB9); kb_u32(elf32_u32(136)); kb_u8(0xF3); kb_u8(0xAA);
+    kb_u8(0xB8); kb_u32(entry_va); kb_u8(0xFF); kb_u8(0xE0);
+    // DAP at 0x100 (64x512B sectors starting at LBA 88 = CD sector 22)
+    kb_zeros(0x100 - (iso_len - base));
+    kb_u8(16); kb_u8(0); kb_u16(64); kb_u16(0x0000); kb_u16(0x1000);
+    kb_u32(88); kb_u32(0);
+    // GDT at 0x120
+    kb_zeros(0x120 - (iso_len - base));
+    kb_u16(23); kb_u32(0x7D28); kb_u16(0);
+    kb_u32(0); kb_u32(0);
+    kb_u32(0x0000FFFF); kb_u32(0x00CF9A00);
+    kb_u32(0x0000FFFF); kb_u32(0x00CF9200);
+    // MBR Partition Table at 0x1BE (446): Partition 1 bootable ISO9660 hybrid
+    kb_zeros(446 - (iso_len - base));
+    kb_u8(0x80); kb_u8(0x00); kb_u8(0x01); kb_u8(0x00);
+    kb_u8(0x17); kb_u8(0xFE); kb_u8(0xFF); kb_u8(0xFF);
+    kb_u32(0); kb_u32(total_secs * 4);
+    kb_zeros(510 - (iso_len - base));
+    kb_u8(0x55); kb_u8(0xAA);
+}
+
 int main() {
     if (k_rt_argc() < 3) {
         print("usage: kboot <kcore.elf> <out.iso>\n");
@@ -278,7 +334,8 @@ int main() {
     let total_secs = 22 + cd_secs + 16;
     let entry_va = elf32_u32(24);
     iso_len = 0;
-    kb_zeros(32768);
+    kb_emit_hybrid_mbr(cd_secs, total_secs, entry_va);
+    kb_zeros(32768 - 512);
     kb_emit_pvd(total_secs, elf_sz);
     kb_emit_eltorito_vd();
     kb_u8(255); kb_text("CD001"); kb_u8(1); kb_pad_sector();

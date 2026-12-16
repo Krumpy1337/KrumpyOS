@@ -35,6 +35,8 @@ bool ksh_exec_prefix_net(u8* line, int len) {
     if (buf_starts_with(line, len, "res ")) { cmd_res((u8*)((int)line + 4), len - 4); return true; }
     if (buf_starts_with(line, len, "scale ")) { cmd_scale((u8*)((int)line + 6), len - 6); return true; }
     if (buf_starts_with(line, len, "kpkg ")) { cmd_kpkg((u8*)((int)line + 5), len - 5); return true; }
+    if (buf_starts_with(line, len, "ksvc ")) { cmd_ksvc((u8*)((int)line + 5), len - 5); return true; }
+    if (buf_eq(line, len, "ksvc")) { cmd_ksvc(line, 0); return true; }
     if (buf_eq(line, len, "kpkg")) { kpkg_list(); return true; }
     if (buf_eq(line, len, "k")) { con_puts("usage: k run <file.k> | k lex <file.k>\n"); return true; }
     if (buf_starts_with(line, len, "uname")) { cmd_uname(); return true; }
@@ -82,7 +84,6 @@ bool ksh_exec_builtin(u8* line, int len) {
     if (buf_eq(line, len, "ls")) { vfs_ls(); return false; }
     if (buf_eq(line, len, "clear")) { cmd_clear(); return false; }
     if (buf_eq(line, len, "kfetch")) { cmd_kfetch(); return false; }
-    if (buf_eq(line, len, "gui")) { kcore_gui_run(); return false; }
     if (buf_eq(line, len, "ps")) { cmd_ps(); return false; }
     if (buf_eq(line, len, "elftest")) { cmd_elftest(); return false; }
     if (buf_eq(line, len, "lspci")) { cmd_lspci(); return false; }
@@ -126,7 +127,11 @@ bool ksh_exec_one(u8* line, int len) {
     if (nlen <= 0) { return false; }
     let sub = (u8*)((int)line + s);
     let rpos = ksh_find_redir(sub, nlen);
-    if (rpos < 0) { return ksh_exec_builtin(sub, nlen); }
+    if (rpos < 0) {
+        if (buf_eq(sub, nlen, "kwm")) { cmd_kwm(sub, 0); return false; }
+        if (buf_starts_with(sub, nlen, "kwm ")) { cmd_kwm((u8*)((int)sub + 4), nlen - 4); return false; }
+        return ksh_exec_builtin(sub, nlen);
+    }
     let fpath = (u8*)((int)sub + rpos + 3);
     let flen = nlen - rpos - 3;
     let rlen = vfs_resolve_path(fpath, flen, vfs_tmp_path);
@@ -181,6 +186,7 @@ void ksh_run() {
 void kmain() {
     cli();
     con_redir_slot = -1;
+    con_kterm_capture = 0;
     serial_init();
     vga_clear();
     pmm_init();
@@ -188,18 +194,18 @@ void kmain() {
     arch_gdt_syscall_init();
     arch_irq_init();
     mouse_init();
-    net_set_defaults();
-    if (vnet_init()) {
-        let got = net_dhcp_acquire();
-    }
     kfs_init();
     sys_load_identity();
     proc_init();
     sti();
-    let mode = kboot_select_mode();
+    net_set_defaults();
+    if (vnet_init()) {
+        let got = net_dhcp_acquire();
+    }
+    kboot_wait_banner();
     vga_clear();
-    if (mode == 1) {
-        kcore_gui_run();
+    if (ksvc_is_enabled("kwm") && ramfs_find((u8*)"/bin/kwm", 8) >= 0) {
+        kwm_run(1280, 720);
     }
     ksh_banner();
     ksh_run();
