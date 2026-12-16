@@ -117,6 +117,9 @@ void kterm_init() {
     kterm_putc((u8)(48 + (xhci_ms_slot % 10)));
     kterm_puts(" cls=");
     kterm_putc((u8)(48 + (xhci_last_cls % 10)));
+    kterm_puts(" cc=");
+    kterm_putc((u8)(48 + ((xhci_last_evt_cc / 10) % 10)));
+    kterm_putc((u8)(48 + (xhci_last_evt_cc % 10)));
     kterm_puts("\n");
 }
 

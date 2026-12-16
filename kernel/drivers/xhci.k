@@ -9,6 +9,8 @@ static int xhci_max_ports;
 static int xhci_csz;
 
 align(4096) static u64 xhci_dcbaa[64];
+align(4096) static u64 xhci_sp_arr[32];
+align(4096) static u8 xhci_sp_bufs[131072];
 align(4096) static u32 xhci_cmd_ring[256];
 align(4096) static u32 xhci_evt_ring[256];
 align(4096) static u64 xhci_erst[8];
@@ -16,8 +18,7 @@ align(4096) static u32 xhci_ep0_ring[256];
 align(4096) static u32 xhci_int_ring[256];
 align(4096) static u32 xhci_ms_ring[256];
 align(4096) static u8 xhci_in_ctx[2048];
-align(4096) static u8 xhci_dev_ctx[2048];
-align(4096) static u8 xhci_dev_ctx2[2048];
+align(4096) static u8 xhci_dev_ctxs[16384];
 align(4096) static u8 xhci_desc_buf[256];
 align(64) static u8 xhci_kbd_buf[16];
 align(64) static u8 xhci_ms_buf[16];
@@ -226,8 +227,7 @@ void xhci_setup_hid_port(int port, int speed) {
     let slot = xhci_last_evt_slot;
     if (slot <= 0 || slot >= 32) { return; }
     xhci_zero_u8(xhci_in_ctx, 2048);
-    let dctx = xhci_dev_ctx;
-    if (xhci_kbd_slot > 0) { dctx = xhci_dev_ctx2; }
+    let dctx = (u8*)((int)xhci_dev_ctxs + (slot & 7) * 2048);
     xhci_zero_u8(dctx, 2048);
     xhci_zero_u32(xhci_ep0_ring, 256);
     xhci_ep0_idx = 0; xhci_ep0_cyc = 1;
@@ -376,6 +376,21 @@ void xhci_sleep_ticks(int ticks) {
     k_warn_limit("xhci_slp");
 }
 
+void xhci_init_scratchpad() {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_pci_devs()) {
+        steps = steps + 1;
+        if (i >= 32) {
+            xhci_dcbaa[0] = (u64)xhci_sp_arr;
+            return;
+        }
+        xhci_sp_arr[i] = (u64)((int)xhci_sp_bufs + i * 4096);
+        i = i + 1;
+    }
+    k_warn_limit("xhci_sp");
+}
+
 void xhci_init() {
     xhci_ready = 0;
     xhci_kbd_slot = 0;
@@ -405,6 +420,7 @@ void xhci_init() {
     xhci_zero_u32(xhci_evt_ring, 256);
     xhci_cmd_idx = 0; xhci_cmd_cyc = 1;
     xhci_evt_idx = 0; xhci_evt_cyc = 1;
+    xhci_init_scratchpad();
     xhci_wr32(xhci_op, 0x38, (u32)16);
     xhci_wr64(xhci_op, 0x30, (u64)xhci_dcbaa);
     xhci_wr64(xhci_op, 0x18, (u64)xhci_cmd_ring | (u64)1);
