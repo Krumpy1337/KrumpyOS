@@ -205,6 +205,32 @@ void kpkg_upgrade_kernel() {
     con_puts("kpkg: kernel upgraded! run 'reboot' to boot new kcore.\n");
 }
 
+void kpkg_install_one_pkg(u8* p, int pl) {
+    if (pl <= 0) { return; }
+    if (buf_eq(p, pl, "kcore")) { kpkg_upgrade_kernel(); return; }
+    if (kpkg_install_remote(p, pl)) { return; }
+    kpkg_install_builtin(p, pl);
+}
+
+void kpkg_install_list(u8* args, int len) {
+    let start = 0;
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if (i >= len) {
+            kpkg_install_one_pkg((u8*)((int)args + start), i - start);
+            return;
+        }
+        if (args[i] == (u8)32) {
+            kpkg_install_one_pkg((u8*)((int)args + start), i - start);
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    k_warn_limit("kpkg_inst_list");
+}
+
 void cmd_kpkg(u8* args, int len) {
     if (buf_eq(args, len, "list") || len == 0) { kpkg_list(); return; }
     if (buf_eq(args, len, "update")) { kpkg_update(); return; }
@@ -219,11 +245,7 @@ void cmd_kpkg(u8* args, int len) {
         return;
     }
     if (buf_starts_with(args, len, "install ")) {
-        let pkg = (u8*)((int)args + 8);
-        let plen = len - 8;
-        if (buf_eq(pkg, plen, "kcore")) { kpkg_upgrade_kernel(); return; }
-        if (kpkg_install_remote(pkg, plen)) { return; }
-        kpkg_install_builtin(pkg, plen);
+        kpkg_install_list((u8*)((int)args + 8), len - 8);
         return;
     }
     if (buf_starts_with(args, len, "remove ")) {
