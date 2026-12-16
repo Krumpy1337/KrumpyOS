@@ -1,9 +1,9 @@
 const PMM_FRAME_SIZE = 4096;
-const PMM_TOTAL_FRAMES = 65536;
+const PMM_TOTAL_FRAMES = 262144;
 const PMM_RESERVED_FRAMES = 4608;
 
-// 1024 * 64 = 65536 frames = 256 MiB managed physical memory
-static u64 pmm_bitmap[1024];
+// 4096 * 64 = 262144 frames = 1024 MiB (1 GiB) managed physical memory
+static u64 pmm_bitmap[4096];
 static int pmm_used_frames;
 
 void pmm_mark_used(int frame) {
@@ -34,7 +34,7 @@ void pmm_init() {
     let steps = 0;
     while (steps < limit_pmm_words()) {
         steps = steps + 1;
-        if (i >= 1024) {
+        if (i >= 4096) {
             return;
         }
         if (i < 72) {
@@ -71,7 +71,7 @@ u64 pmm_alloc_frame() {
     let steps = 0;
     while (steps < limit_pmm_words()) {
         steps = steps + 1;
-        if (w >= 1024) {
+        if (w >= 4096) {
             return (u64)0;
         }
         if (pmm_bitmap[w] != ((u64)0 - (u64)1)) {

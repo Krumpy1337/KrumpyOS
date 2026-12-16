@@ -15,7 +15,7 @@ int limit_k_vars() { return 33; }
 int limit_k_steps() { return 100000; }
 int limit_swatch() { return 9; }
 int limit_idt_entries() { return 257; }
-int limit_pmm_words() { return 1025; }
+int limit_pmm_words() { return 4097; }
 int limit_pmm_bits() { return 65; }
 int limit_vmm_entries() { return 513; }
 int limit_ata_spin() { return 1000000; }

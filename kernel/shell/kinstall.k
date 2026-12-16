@@ -149,6 +149,10 @@ void ki_write_config(char* path, u8* val, int vlen) {
 }
 
 void cmd_kinstall() {
+    if (con_kterm_capture != 0) {
+        con_puts("kinstall: press Esc to exit kwm, then run kinstall in text mode\n");
+        return;
+    }
     if (blk_mode == 0) {
         con_puts("kinstall: no disk detected (attach VirtIO-SCSI or IDE disk)\n");
         return;

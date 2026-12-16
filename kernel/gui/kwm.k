@@ -109,7 +109,7 @@ void kwm_draw_info_win() {
     fb_back_text(x + 78, y + 54, "kcore 0.1.1", (u32)0x00141414, 2);
     fb_back_text(x + 78, y + 76, "A little pure-K OS.", (u32)0x00444444, 1);
     fb_back_text(x + 78, y + 92, "WM: kwm (Window Maker)", (u32)0x00444444, 1);
-    fb_back_text(x + 16, y + 132, "Memory : 256 MiB PMM", (u32)0x00222222, 1);
+    fb_back_text(x + 16, y + 132, "Memory : 1024 MiB (1 GiB)", (u32)0x00222222, 1);
     fb_back_text(x + 16, y + 148, "Disk   : kfs2 (64 x 32 KiB)", (u32)0x00222222, 1);
     fb_back_text(x + 16, y + 164, "Repo   : pkg.krumpy.xyz", (u32)0x00222222, 1);
     kwm_bevel(x + 16, y + 184, 100, 22, (u32)0x00D4C4CC);
@@ -140,23 +140,11 @@ void kwm_draw_clip() {
     fb_back_text(18, 50, "Menu", (u32)0x00555555, 1);
 }
 
-void kwm_draw_desktop_icons() {
-    // Classic NeXTSTEP left-side desktop icons below WSpace Clip
-    kwm_bevel(14, 78, 56, 46, (u32)0x00D8D4D0);
-    fb_back_rect(22, 84, 40, 20, (u32)0x00141414);
-    fb_back_text(28, 90, ">_", (u32)0x005BCEFA, 1);
-    fb_back_text(20, 110, "Term", (u32)0x00141414, 1);
-
-    kwm_bevel(14, 134, 56, 46, (u32)0x00D8D4D0);
-    fb_back_rect(22, 140, 40, 20, (u32)0x002255AA);
-    fb_back_text(26, 146, "WWW", (u32)0x00FFFFFF, 1);
-    fb_back_text(24, 166, "Web", (u32)0x00141414, 1);
-
-    kwm_bevel(14, 190, 56, 46, (u32)0x00D8D4D0);
-    fb_back_rect(24, 196, 36, 20, (u32)0x00EAE6E2);
-    fb_back_outline(24, 196, 36, 20, (u32)0x00222222);
-    fb_back_text(30, 202, "DIR", (u32)0x00141414, 1);
-    fb_back_text(20, 222, "Home", (u32)0x00141414, 1);
+void kwm_redraw_kterm_now() {
+    if (kwm_wopen[0] == 0 || kwm_wmin[0] != 0) { return; }
+    kwm_draw_win_frame(0, "kterm");
+    kterm_draw(kwm_wx[0], kwm_wy[0], kwm_ww[0], kwm_wh[0]);
+    fb_present_rect(kwm_wx[0], kwm_wy[0], kwm_ww[0] + 4, kwm_wh[0] + 4);
 }
 
 void kwm_draw_clock_tile() {
@@ -304,7 +292,6 @@ void kwm_draw_rmenu() {
 void kwm_render() {
     fb_back_rect(0, 0, fb_w, fb_h, (u32)0x009FB6D1);
     kwm_draw_clip();
-    kwm_draw_desktop_icons();
     fb_back_text(14, fb_h - 16, "Window Maker / kwm on kcore 0.1.1", (u32)0x00E6EEF8, 1);
     kwm_draw_dockapps();
     kwm_draw_miniwindows();
@@ -478,11 +465,6 @@ void kwm_handle_mouse() {
         if (mouse_x >= 12 && mouse_x < 72 && mouse_y >= 12 && mouse_y < 64) {
             if (mouse_y < 46) { kwm_ws = 1 - kwm_ws; return; }
             kwm_rmenu = 1; kwm_rmx = 12; kwm_rmy = 68; return;
-        }
-        if (mouse_x >= 14 && mouse_x < 70 && mouse_y >= 78 && mouse_y < 238) {
-            if (mouse_y < 126) { kwm_open_app(0); return; }
-            if (mouse_y < 182) { kwm_open_app(4); return; }
-            kwm_open_app(2); return;
         }
         if (mouse_x >= fb_w - 66 && mouse_y >= 64 && mouse_y < 438) { kwm_click_dock(mouse_x, mouse_y); return; }
         kwm_click_windows(mouse_x, mouse_y);

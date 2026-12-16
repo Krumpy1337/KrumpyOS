@@ -4,6 +4,8 @@ static int kfm_slots[32];
 static int kfm_cnt;
 static int kfm_sel;
 static int kfm_scroll;
+static int kfm_note_seq;
+static u8 kfm_new_name[24];
 
 static int kc_val;
 static int kc_acc;
@@ -77,10 +79,22 @@ void kfm_draw_row(int x, int y, int w, int idx) {
 
 void kfm_draw(int x, int y, int w, int h) {
     kfm_scan();
-    let list_h = h - 120;
+    // Action toolbar: [Run/Open] [New File] [Delete] [Up] [Down]
+    kwm_bevel(x + 8, y + 44, 66, 18, (u32)0x00D4C4CC);
+    fb_back_text(x + 16, y + 49, "Open", (u32)0x00141414, 1);
+    kwm_bevel(x + 80, y + 44, 66, 18, (u32)0x00D8D4D0);
+    fb_back_text(x + 88, y + 49, "+File", (u32)0x00141414, 1);
+    kwm_bevel(x + 152, y + 44, 66, 18, (u32)0x00D8D4D0);
+    fb_back_text(x + 160, y + 49, "Delete", (u32)0x00881122, 1);
+    kwm_bevel(x + w - 52, y + 44, 20, 18, (u32)0x00D8D4D0);
+    fb_back_text(x + w - 46, y + 49, "^", (u32)0x00141414, 1);
+    kwm_bevel(x + w - 28, y + 44, 20, 18, (u32)0x00D8D4D0);
+    fb_back_text(x + w - 22, y + 49, "v", (u32)0x00141414, 1);
+
+    let list_h = h - 142;
     if (list_h < 64) { list_h = 64; }
-    fb_back_rect(x + 8, y + 44, w - 16, list_h, (u32)0x00FAF8F5);
-    fb_back_outline(x + 8, y + 44, w - 16, list_h, (u32)0x00666360);
+    fb_back_rect(x + 8, y + 66, w - 16, list_h, (u32)0x00FAF8F5);
+    fb_back_outline(x + 8, y + 66, w - 16, list_h, (u32)0x00666360);
     let vis = list_h / 16;
     let r = 0;
     let steps = 0;
@@ -89,20 +103,68 @@ void kfm_draw(int x, int y, int w, int h) {
         if (r >= vis || kfm_scroll + r >= kfm_cnt) {
             let sel_slot = -1;
             if (kfm_sel >= 0 && kfm_sel < kfm_cnt) { sel_slot = kfm_slots[kfm_sel]; }
-            kfm_draw_preview(x, y + 48 + list_h, w, sel_slot);
+            kfm_draw_preview(x, y + 70 + list_h, w, sel_slot);
             return;
         }
-        kfm_draw_row(x, y + 46 + r * 16, w, kfm_scroll + r);
+        kfm_draw_row(x, y + 68 + r * 16, w, kfm_scroll + r);
         r = r + 1;
     }
     k_warn_limit("kfm_draw");
 }
 
+void kfm_open_selected() {
+    if (kfm_sel < 0 || kfm_sel >= kfm_cnt) { return; }
+    let slot = kfm_slots[kfm_sel];
+    if (ramfs_used[slot] == 0 || ramfs_isdir[slot] != 0) { return; }
+    kwm_open_app(0);
+    let np = ramfs_name_ptr(slot);
+    let nl = ramfs_nlen[slot];
+    if (buf_starts_with(np, nl, "/bin/")) {
+        kterm_run_cmd(np, nl);
+        return;
+    }
+    let cmd_buf = kfm_new_name;
+    buf_copy(cmd_buf, (u8*)"cat ", 4);
+    let cl = nl;
+    if (cl > 18) { cl = 18; }
+    buf_copy((u8*)((int)cmd_buf + 4), np, cl);
+    kterm_run_cmd(cmd_buf, 4 + cl);
+}
+
+void kfm_create_note() {
+    kfm_note_seq = (kfm_note_seq + 1) % 10;
+    buf_copy(kfm_new_name, (u8*)"/home/note0.txt", 15);
+    kfm_new_name[10] = (u8)(48 + kfm_note_seq);
+    let id = ramfs_alloc_slot(kfm_new_name, 15);
+    if (id < 0) { return; }
+    let txt = "New note created in Workspace Files\n";
+    let tl = cstr_len(txt);
+    buf_copy(ramfs_slot_ptr(id), (u8*)txt, tl);
+    ramfs_dlen[id] = tl;
+    kfs_sync_slot(id);
+}
+
+void kfm_delete_selected() {
+    if (kfm_sel < 0 || kfm_sel >= kfm_cnt) { return; }
+    let slot = kfm_slots[kfm_sel];
+    if (ramfs_used[slot] == 0 || ramfs_isdir[slot] != 0) { return; }
+    ramfs_used[slot] = 0;
+    kfs_sync_slot(slot);
+    if (kfm_sel > 0) { kfm_sel = kfm_sel - 1; }
+}
+
 void kfm_click(int x, int y, int w, int h, int mx, int my) {
-    let list_h = h - 120;
+    if (my >= y + 44 && my < y + 62) {
+        if (mx >= x + 8 && mx < x + 74) { kfm_open_selected(); return; }
+        if (mx >= x + 80 && mx < x + 146) { kfm_create_note(); return; }
+        if (mx >= x + 152 && mx < x + 218) { kfm_delete_selected(); return; }
+        if (mx >= x + w - 52 && mx < x + w - 32 && kfm_scroll > 0) { kfm_scroll = kfm_scroll - 3; return; }
+        if (mx >= x + w - 28 && mx < x + w - 8 && kfm_scroll + 3 < kfm_cnt) { kfm_scroll = kfm_scroll + 3; return; }
+    }
+    let list_h = h - 142;
     if (list_h < 64) { list_h = 64; }
-    if (my >= y + 46 && my < y + 46 + list_h) {
-        let idx = kfm_scroll + (my - (y + 46)) / 16;
+    if (my >= y + 68 && my < y + 68 + list_h) {
+        let idx = kfm_scroll + (my - (y + 68)) / 16;
         if (idx >= 0 && idx < kfm_cnt) { kfm_sel = idx; }
     }
 }
@@ -235,9 +297,9 @@ void kcalc_gui_click(int x, int y, int mx, int my) {
 
 void kmon_draw(int x, int y, int w, int h) {
     let used_mib = (pmm_used_frames * 4) / 1024;
-    let ram_bar = (used_mib * (w - 40)) / 256;
+    let ram_bar = (used_mib * (w - 40)) / 1024;
     if (ram_bar < 6) { ram_bar = 6; }
-    fb_back_text(x + 14, y + 50, "RAM Usage (256 MiB PMM)", (u32)0x00141414, 1);
+    fb_back_text(x + 14, y + 50, "RAM Usage (1024 MiB / 1 GiB)", (u32)0x00141414, 1);
     fb_back_rect(x + 14, y + 64, w - 28, 16, (u32)0x00181A20);
     fb_back_rect(x + 16, y + 66, ram_bar, 12, (u32)0x005BCEFA);
     fb_back_text(x + 14, y + 92, "Network Interface", (u32)0x00141414, 1);

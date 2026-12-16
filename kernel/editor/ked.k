@@ -67,7 +67,8 @@ void kvi_move_up() {
 }
 
 void kvi_render(u8* name, int nlen) {
-    vga_clear();
+    if (con_kterm_capture != 0) { kterm_clear(); }
+    else { vga_clear(); }
     con_puts("ked: ");
     con_put_buf(name, nlen);
     if (kvi_mode == 0) { con_puts(" [NORMAL] (:w :q :wq)\n"); }
@@ -84,6 +85,7 @@ void kvi_render(u8* name, int nlen) {
                 con_putc((u8)58);
                 con_put_buf(kvi_cmd, kvi_clen);
             }
+            if (con_kterm_capture != 0) { kwm_redraw_kterm_now(); }
             return;
         }
         if (i == kvi_cur) { con_putc((u8)91); }
@@ -137,10 +139,10 @@ bool kvi_step(u8 ch) {
         kvi_mode = 1;
         return false;
     }
-    if (ch == (u8)104 && kvi_cur > 0) { kvi_cur = kvi_cur - 1; return false; }
-    if (ch == (u8)108 && kvi_cur < kvi_len) { kvi_cur = kvi_cur + 1; return false; }
-    if (ch == (u8)106) { kvi_move_down(); return false; }
-    if (ch == (u8)107) { kvi_move_up(); return false; }
+    if (ch == (u8)104 || ch == (u8)KEY_LEFT) { if (kvi_cur > 0) { kvi_cur = kvi_cur - 1; } return false; }
+    if (ch == (u8)108 || ch == (u8)KEY_RIGHT) { if (kvi_cur < kvi_len) { kvi_cur = kvi_cur + 1; } return false; }
+    if (ch == (u8)106 || ch == (u8)KEY_DOWN) { kvi_move_down(); return false; }
+    if (ch == (u8)107 || ch == (u8)KEY_UP) { kvi_move_up(); return false; }
     if (ch == (u8)120) { kvi_delete_at(kvi_cur); return false; }
     if (ch == (u8)58) { kvi_mode = 2; kvi_clen = 0; return false; }
     return false;
@@ -165,7 +167,8 @@ void cmd_kvi(u8* name, int nlen) {
     while (steps < limit_k_steps()) {
         steps = steps + 1;
         if (done) {
-            vga_clear();
+            if (con_kterm_capture != 0) { kterm_clear(); }
+            else { vga_clear(); }
             return;
         }
         kvi_render(name, nlen);
