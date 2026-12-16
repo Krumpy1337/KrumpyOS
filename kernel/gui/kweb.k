@@ -3,17 +3,16 @@ const KWEB_COLS = 84;
 
 static u8 kw_url[96];
 static int kw_url_len;
-static u8 kw_title[64];
-static int kw_title_len;
 static u8 kw_status[64];
 static int kw_status_len;
 static u8 kw_lines[8064];
 static u8 kw_lcol[96];
+static u8 kw_lkind[96];
 static int kw_row;
 static int kw_col;
 static int kw_scroll;
 static u8 kw_host[64];
-static u8 kw_path[64];
+static u8 kw_path[128];
 
 void kweb_set_status(char* s) {
     let l = cstr_len(s);
@@ -28,7 +27,7 @@ void kweb_clear_row(int r) {
     let steps = 0;
     while (steps < limit_line_bytes()) {
         steps = steps + 1;
-        if (c >= KWEB_COLS) { kw_lcol[r] = (u8)15; return; }
+        if (c >= KWEB_COLS) { kw_lcol[r] = (u8)15; kw_lkind[r] = (u8)0; return; }
         kw_lines[base + c] = (u8)32;
         c = c + 1;
     }
@@ -58,47 +57,48 @@ void kweb_newline() {
     kw_col = 0;
 }
 
-void kweb_putc(u8 ch, int col_idx) {
+void kweb_ensure_nl() {
+    if (kw_col > 0) { kweb_newline(); }
+}
+
+void kweb_putc(u8 ch, int col_idx, int kind) {
     if (kw_row >= KWEB_ROWS) { return; }
     if (ch == (u8)10) { kweb_newline(); return; }
     if (ch < (u8)32 || ch > (u8)126) { return; }
-    if (kw_col == 0) { kw_lcol[kw_row] = (u8)col_idx; }
+    if (kw_col == 0) { kw_lcol[kw_row] = (u8)col_idx; kw_lkind[kw_row] = (u8)kind; }
     kw_lines[kw_row * KWEB_COLS + kw_col] = ch;
     kw_col = kw_col + 1;
     if (kw_col >= KWEB_COLS - 2) { kweb_newline(); }
 }
 
-void kweb_puts(char* s, int col_idx) {
+void kweb_puts(char* s, int col_idx, int kind) {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
         steps = steps + 1;
         if ((u8)s[i] == (u8)0) { return; }
-        kweb_putc((u8)s[i], col_idx);
+        kweb_putc((u8)s[i], col_idx, kind);
         i = i + 1;
     }
     k_warn_limit("kweb_puts");
 }
 
 void kweb_init() {
-    let def_url = "10.0.0.73";
+    let def_url = "https://nextstep.krumpy.xyz/";
     kw_url_len = cstr_len(def_url);
     buf_copy(kw_url, (u8*)def_url, kw_url_len);
-    kw_title_len = 0;
-    kweb_set_status("Ready - enter host/path or click a bookmark");
+    kweb_set_status("Ready - press Enter or click 'nextstep' to load");
     kweb_clear_page();
-    kweb_puts("kweb 0.1.1 - Pure-K HTTP Web Browser", 11);
+    kweb_puts("kweb 0.1.1 - Pure-K Web Browser", 11, 1);
     kweb_newline();
-    kweb_puts("------------------------------------------------", 7);
+    kweb_puts("Click 'nextstep', 'pkg.krumpy', or 'info.cern' above,", 15, 0);
     kweb_newline();
-    kweb_puts("Type a URL (e.g. 10.0.0.73, info.cern.ch, example.com)", 15);
-    kweb_newline();
-    kweb_puts("and press Enter, or click a bookmark button above.", 15);
+    kweb_puts("or type any http:// or https:// URL and press Enter.", 15, 0);
     kweb_newline();
     kweb_newline();
-    kweb_puts("* Powered by kcore TCP/IP + UDP DNS + HTTP/1.0", 13);
+    kweb_puts("* HTTP/1.0 direct + HTTPS gateway via 10.0.0.73", 10, 0);
     kweb_newline();
-    kweb_puts("* Supports HTML headings, paragraphs, links & lists", 10);
+    kweb_puts("* Renders headings, forms, buttons, inputs & links", 13, 0);
     kweb_newline();
 }
 
@@ -133,8 +133,22 @@ bool kweb_tag_is(u8* body, int pos, int blen, char* tag) {
     return false;
 }
 
-void kweb_ensure_nl() {
-    if (kw_col > 0) { kweb_newline(); }
+void kweb_handle_tag(u8* body, int p, int blen, int* skip_blk, int* cur_col, int* cur_kind, int* last_sp) {
+    if (kweb_tag_is(body, p, blen, "head") || kweb_tag_is(body, p, blen, "script") || kweb_tag_is(body, p, blen, "style")) { *skip_blk = 1; return; }
+    if (kweb_tag_is(body, p, blen, "/head") || kweb_tag_is(body, p, blen, "/script") || kweb_tag_is(body, p, blen, "/style")) { *skip_blk = 0; return; }
+    if (*skip_blk != 0) { return; }
+    if (kweb_tag_is(body, p, blen, "h1") || kweb_tag_is(body, p, blen, "h2")) { kweb_ensure_nl(); *cur_col = 11; *cur_kind = 1; *last_sp = 1; return; }
+    if (kweb_tag_is(body, p, blen, "/h1") || kweb_tag_is(body, p, blen, "/h2")) { kweb_ensure_nl(); *cur_col = 15; *cur_kind = 0; *last_sp = 1; return; }
+    if (kweb_tag_is(body, p, blen, "button")) { kweb_ensure_nl(); *cur_col = 15; *cur_kind = 2; *last_sp = 1; return; }
+    if (kweb_tag_is(body, p, blen, "/button")) { kweb_ensure_nl(); *cur_col = 15; *cur_kind = 0; *last_sp = 1; return; }
+    if (kweb_tag_is(body, p, blen, "input")) { kweb_ensure_nl(); kweb_puts("[input field]", 7, 3); kweb_newline(); *last_sp = 1; return; }
+    if (kweb_tag_is(body, p, blen, "a ") || kweb_tag_is(body, p, blen, "a>")) { *cur_col = 13; return; }
+    if (kweb_tag_is(body, p, blen, "/a")) { *cur_col = 15; return; }
+    if (kweb_tag_is(body, p, blen, "li")) { kweb_ensure_nl(); kweb_puts("* ", 10, 0); *last_sp = 1; return; }
+    if (kweb_tag_is(body, p, blen, "br") || kweb_tag_is(body, p, blen, "p>") || kweb_tag_is(body, p, blen, "/p") || kweb_tag_is(body, p, blen, "/div") || kweb_tag_is(body, p, blen, "/label") || kweb_tag_is(body, p, blen, "/tr")) {
+        kweb_ensure_nl();
+        *last_sp = 1;
+    }
 }
 
 void kweb_parse_html(u8* body, int blen) {
@@ -142,6 +156,7 @@ void kweb_parse_html(u8* body, int blen) {
     let in_tag = 0;
     let skip_blk = 0;
     let cur_col = 15;
+    let cur_kind = 0;
     let last_sp = 1;
     let i = 0;
     let steps = 0;
@@ -151,28 +166,14 @@ void kweb_parse_html(u8* body, int blen) {
         let ch = body[i];
         if (ch == (u8)60) {
             in_tag = 1;
-            if (kweb_tag_is(body, i + 1, blen, "script") || kweb_tag_is(body, i + 1, blen, "style")) { skip_blk = 1; }
-            if (kweb_tag_is(body, i + 1, blen, "/script") || kweb_tag_is(body, i + 1, blen, "/style")) { skip_blk = 0; }
-            if (kweb_tag_is(body, i + 1, blen, "h1") || kweb_tag_is(body, i + 1, blen, "h2")) { kweb_newline(); cur_col = 11; }
-            if (kweb_tag_is(body, i + 1, blen, "/h1") || kweb_tag_is(body, i + 1, blen, "/h2")) { kweb_newline(); cur_col = 15; }
-            if (kweb_tag_is(body, i + 1, blen, "a ") || kweb_tag_is(body, i + 1, blen, "a>")) { cur_col = 13; }
-            if (kweb_tag_is(body, i + 1, blen, "/a")) { cur_col = 15; }
-            if (kweb_tag_is(body, i + 1, blen, "br") || kweb_tag_is(body, i + 1, blen, "p>") || kweb_tag_is(body, i + 1, blen, "/p") || kweb_tag_is(body, i + 1, blen, "/div") || kweb_tag_is(body, i + 1, blen, "/tr")) {
-                kweb_ensure_nl();
-                last_sp = 1;
-            }
-            if (kweb_tag_is(body, i + 1, blen, "li")) {
-                kweb_ensure_nl();
-                kweb_puts("* ", 10);
-                last_sp = 1;
-            }
+            kweb_handle_tag(body, i + 1, blen, &skip_blk, &cur_col, &cur_kind, &last_sp);
         } else if (ch == (u8)62) {
             in_tag = 0;
         }
         if (ch != (u8)60 && ch != (u8)62 && in_tag == 0 && skip_blk == 0) {
             let is_ws = (ch == (u8)10 || ch == (u8)13 || ch == (u8)9 || ch == (u8)32);
-            if (is_ws && last_sp == 0) { kweb_putc((u8)32, cur_col); last_sp = 1; }
-            if (!is_ws) { kweb_putc(ch, cur_col); last_sp = 0; }
+            if (is_ws && last_sp == 0) { kweb_putc((u8)32, cur_col, cur_kind); last_sp = 1; }
+            if (!is_ws) { kweb_putc(ch, cur_col, cur_kind); last_sp = 0; }
         }
         i = i + 1;
     }
@@ -181,36 +182,45 @@ void kweb_parse_html(u8* body, int blen) {
 
 void kweb_navigate() {
     if (kw_url_len <= 0) { return; }
-    let u = kw_url;
-    let ulen = kw_url_len;
-    if (buf_starts_with(u, ulen, "http://")) { u = (u8*)((int)u + 7); ulen = ulen - 7; }
-    if (buf_starts_with(u, ulen, "https://")) { u = (u8*)((int)u + 8); ulen = ulen - 8; }
-    let sl = kweb_find_slash(u, ulen);
-    let hlen = ulen;
-    let plen = 1;
-    kw_path[0] = (u8)47;
-    if (sl >= 0) {
-        hlen = sl;
-        plen = ulen - sl;
-        if (plen > 63) { plen = 63; }
-        buf_copy(kw_path, (u8*)((int)u + sl), plen);
+    let n = 0;
+    if (buf_starts_with(kw_url, kw_url_len, "https://")) {
+        buf_copy(kw_path, (u8*)"/proxy?url=", 11);
+        let ulen = kw_url_len;
+        if (ulen > 110) { ulen = 110; }
+        buf_copy((u8*)((int)kw_path + 11), kw_url, ulen);
+        kweb_set_status("Fetching HTTPS via gateway...");
+        n = http_get_port((u8*)"10.0.0.73", 9, 80, kw_path, 11 + ulen);
+    } else {
+        let u = kw_url;
+        let ulen = kw_url_len;
+        if (buf_starts_with(u, ulen, "http://")) { u = (u8*)((int)u + 7); ulen = ulen - 7; }
+        let sl = kweb_find_slash(u, ulen);
+        let hlen = ulen;
+        let plen = 1;
+        kw_path[0] = (u8)47;
+        if (sl >= 0) {
+            hlen = sl;
+            plen = ulen - sl;
+            if (plen > 120) { plen = 120; }
+            buf_copy(kw_path, (u8*)((int)u + sl), plen);
+        }
+        if (hlen > 63) { hlen = 63; }
+        buf_copy(kw_host, u, hlen);
+        kweb_set_status("Connecting...");
+        n = http_get_port(kw_host, hlen, 80, kw_path, plen);
     }
-    if (hlen > 63) { hlen = 63; }
-    buf_copy(kw_host, u, hlen);
-    kweb_set_status("Connecting...");
-    let n = http_get_port(kw_host, hlen, 80, kw_path, plen);
     if (n <= 0) {
-        kweb_set_status("Error: HTTP fetch failed (check network/host)");
+        kweb_set_status("Error: fetch failed (check network/host)");
         kweb_clear_page();
-        kweb_puts("Could not load page over HTTP (port 80).", 4);
+        kweb_puts("Could not load page.", 4, 1);
         kweb_newline();
-        kweb_puts("Note: kweb supports plain HTTP (not HTTPS yet).", 14);
+        kweb_puts("Check ifconfig / ping 10.0.0.73 in kterm.", 15, 0);
         return;
     }
     let boff = http_body_offset(http_buf, n);
     if (boff < 0) { boff = 0; }
     kweb_parse_html((u8*)((int)http_buf + boff), n - boff);
-    kweb_set_status("Loaded HTTP page OK");
+    kweb_set_status("Loaded page OK");
 }
 
 void kweb_load_preset(char* url) {
@@ -250,11 +260,11 @@ void kweb_click(int x, int y, int w, int h, int mx, int my) {
         return;
     }
     if (my >= y + 68 && my < y + 86) {
-        if (mx >= x + 8 && mx < x + 104) { kweb_load_preset("10.0.0.73"); return; }
-        if (mx >= x + 110 && mx < x + 214) { kweb_load_preset("info.cern.ch"); return; }
-        if (mx >= x + 220 && mx < x + 324) { kweb_load_preset("example.com"); return; }
+        if (mx >= x + 8 && mx < x + 104) { kweb_load_preset("https://nextstep.krumpy.xyz/"); return; }
+        if (mx >= x + 110 && mx < x + 214) { kweb_load_preset("10.0.0.73"); return; }
+        if (mx >= x + 220 && mx < x + 324) { kweb_load_preset("info.cern.ch"); return; }
     }
-    let vis_rows = (h - 116) / 12;
+    let vis_rows = (h - 116) / 14;
     if (vis_rows < 3) { vis_rows = 3; }
     if (mx >= x + w - 18 && my >= y + 90 && my < y + h - 24) {
         if (my < y + 108) { kweb_scroll_by(-3, vis_rows); return; }
@@ -264,8 +274,17 @@ void kweb_click(int x, int y, int w, int h, int mx, int my) {
     }
 }
 
-void kweb_draw_line(int x, int y, int r, int vis_cols) {
+void kweb_draw_line(int x, int y, int w, int r, int vis_cols) {
     let base = r * KWEB_COLS;
+    let kind = (int)kw_lkind[r];
+    if (kind == 1) {
+        fb_back_rect(x - 4, y - 2, w - 40, 14, (u32)0x00E4ECF6);
+    } else if (kind == 2) {
+        kwm_bevel(x - 2, y - 2, 180, 14, (u32)0x00D4C4CC);
+    } else if (kind == 3) {
+        fb_back_rect(x - 2, y - 2, 220, 14, (u32)0x00FFFFFF);
+        fb_back_outline(x - 2, y - 2, 220, 14, (u32)0x00888888);
+    }
     let col = fb_palette((int)kw_lcol[r]);
     if (kw_lcol[r] == (u8)15) { col = (u32)0x00181A20; }
     if (kw_lcol[r] == (u8)11) { col = (u32)0x00114488; }
@@ -277,14 +296,13 @@ void kweb_draw_line(int x, int y, int r, int vis_cols) {
         steps = steps + 1;
         if (c >= vis_cols || c >= KWEB_COLS) { return; }
         let ch = kw_lines[base + c];
-        if (ch != (u8)32) { fb_back_char(x + c * 8, y, ch, col, 1); }
+        if (ch != (u8)32) { fb_back_char(x + c * 8, y + 1, ch, col, 1); }
         c = c + 1;
     }
     k_warn_limit("kweb_dline");
 }
 
 void kweb_draw(int x, int y, int w, int h) {
-    // URL bar + Go button
     fb_back_rect(x + 8, y + 44, w - 60, 20, (u32)0x00FFFFFF);
     fb_back_outline(x + 8, y + 44, w - 60, 20, (u32)0x00444444);
     let max_u = (w - 72) / 8;
@@ -293,29 +311,25 @@ void kweb_draw(int x, int y, int w, int h) {
     fb_back_rect(ux + 1, y + 48, 2, 12, (u32)0x002255AA);
     kwm_bevel(x + w - 46, y + 44, 38, 20, (u32)0x00D4C4CC);
     fb_back_text(x + w - 36, y + 50, "Go", (u32)0x00141414, 1);
-    // Bookmark buttons
-    kwm_bevel(x + 8, y + 68, 96, 18, (u32)0x00D8D4D0);
-    fb_back_text(x + 14, y + 73, "pkg.krumpy", (u32)0x00141414, 1);
+    kwm_bevel(x + 8, y + 68, 96, 18, (u32)0x00D4C4CC);
+    fb_back_text(x + 18, y + 73, "nextstep", (u32)0x00141414, 1);
     kwm_bevel(x + 110, y + 68, 104, 18, (u32)0x00D8D4D0);
-    fb_back_text(x + 116, y + 73, "info.cern", (u32)0x00141414, 1);
+    fb_back_text(x + 118, y + 73, "pkg.krumpy", (u32)0x00141414, 1);
     kwm_bevel(x + 220, y + 68, 104, 18, (u32)0x00D8D4D0);
-    fb_back_text(x + 226, y + 73, "example.com", (u32)0x00141414, 1);
-    // Page viewport
+    fb_back_text(x + 228, y + 73, "info.cern", (u32)0x00141414, 1);
     let vh = h - 116;
     if (vh < 40) { vh = 40; }
     fb_back_rect(x + 8, y + 90, w - 28, vh, (u32)0x00FAF8F5);
     fb_back_outline(x + 8, y + 90, w - 28, vh, (u32)0x00666360);
-    // Scrollbar
     let sx = x + w - 18;
     fb_back_rect(sx, y + 90, 12, vh, (u32)0x00C8C4C0);
     kwm_bevel(sx + 1, y + 91, 10, 14, (u32)0x00D8D4D0);
     fb_back_text(sx + 2, y + 94, "^", (u32)0x00141414, 1);
     kwm_bevel(sx + 1, y + 90 + vh - 15, 10, 14, (u32)0x00D8D4D0);
     fb_back_text(sx + 2, y + 90 + vh - 12, "v", (u32)0x00141414, 1);
-    // Status bar
     fb_back_rect(x + 8, y + h - 24, w - 16, 13, (u32)0x00D8D4D0);
     let _st = kterm_draw_str_px(x + 12, y + h - 21, kw_status, kw_status_len, (u32)0x00333333);
-    let vis_rows = vh / 12;
+    let vis_rows = vh / 16;
     let vis_cols = (w - 40) / 8;
     let r = 0;
     let steps = 0;
@@ -323,7 +337,7 @@ void kweb_draw(int x, int y, int w, int h) {
         steps = steps + 1;
         if (r >= vis_rows) { return; }
         let br = kw_scroll + r;
-        if (br < KWEB_ROWS) { kweb_draw_line(x + 14, y + 96 + r * 12, br, vis_cols); }
+        if (br < KWEB_ROWS) { kweb_draw_line(x + 16, y + 96 + r * 16, w, br, vis_cols); }
         r = r + 1;
     }
     k_warn_limit("kweb_draw");
