@@ -14,10 +14,13 @@ align(4096) static u32 xhci_evt_ring[256];
 align(4096) static u64 xhci_erst[8];
 align(4096) static u32 xhci_ep0_ring[256];
 align(4096) static u32 xhci_int_ring[256];
+align(4096) static u32 xhci_ms_ring[256];
 align(4096) static u8 xhci_in_ctx[2048];
 align(4096) static u8 xhci_dev_ctx[2048];
+align(4096) static u8 xhci_dev_ctx2[2048];
 align(4096) static u8 xhci_desc_buf[256];
 align(64) static u8 xhci_kbd_buf[16];
+align(64) static u8 xhci_ms_buf[16];
 static u8 xhci_prev_keys[6];
 
 static int xhci_cmd_idx;
@@ -28,8 +31,12 @@ static int xhci_ep0_idx;
 static int xhci_ep0_cyc;
 static int xhci_int_idx;
 static int xhci_int_cyc;
+static int xhci_ms_idx;
+static int xhci_ms_cyc;
 static int xhci_kbd_slot;
 static int xhci_kbd_dci;
+static int xhci_ms_slot;
+static int xhci_ms_dci;
 static int xhci_last_evt_slot;
 static int xhci_last_evt_cc;
 
@@ -152,9 +159,17 @@ void xhci_queue_kbd_trb() {
     xhci_wr32(xhci_db, xhci_kbd_slot * 4, (u32)xhci_kbd_dci);
 }
 
-int xhci_find_kbd_ep(int total_len) {
+void xhci_queue_ms_trb() {
+    if (xhci_ms_slot <= 0 || xhci_ms_dci <= 0) { return; }
+    let buf = (u64)xhci_ms_buf;
+    xhci_ring_push(xhci_ms_ring, &xhci_ms_idx, &xhci_ms_cyc, (u32)(buf & (u64)0xFFFFFFFF), (u32)(buf >> (u64)32), (u32)8, (u32)((1 << 10) | 32));
+    xhci_wr32(xhci_db, xhci_ms_slot * 4, (u32)xhci_ms_dci);
+}
+
+int xhci_find_hid_ep(int total_len, int want_proto, int* out_ifnum) {
     let p = 0;
-    let in_kbd_if = 0;
+    let in_if = 0;
+    let cur_if = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
         steps = steps + 1;
@@ -163,12 +178,13 @@ int xhci_find_kbd_ep(int total_len) {
         let dtype = (int)xhci_desc_buf[p + 1];
         if (dlen < 2) { return 0; }
         if (dtype == 4 && dlen >= 9) {
-            if (xhci_desc_buf[p + 5] == (u8)3 && xhci_desc_buf[p + 7] == (u8)1) { in_kbd_if = 1; }
-            else { in_kbd_if = 0; }
+            cur_if = (int)xhci_desc_buf[p + 2];
+            if (xhci_desc_buf[p + 5] == (u8)3 && (int)xhci_desc_buf[p + 7] == want_proto) { in_if = 1; }
+            else { in_if = 0; }
         }
-        if (dtype == 5 && dlen >= 7 && in_kbd_if != 0) {
+        if (dtype == 5 && dlen >= 7 && in_if != 0) {
             let ep = (int)xhci_desc_buf[p + 2];
-            if ((ep & 0x80) != 0) { return ep & 15; }
+            if ((ep & 0x80) != 0) { *out_ifnum = cur_if; return ep & 15; }
         }
         p = p + dlen;
     }
@@ -176,15 +192,44 @@ int xhci_find_kbd_ep(int total_len) {
     return 0;
 }
 
-void xhci_setup_kbd_port(int port, int speed) {
+void xhci_cfg_int_ep(int slot, int speed, int ep_num, u32* ring, int is_mouse) {
+    let cs = xhci_csz;
+    let ic = (u32*)xhci_in_ctx;
+    let sc = (u32*)((int)xhci_in_ctx + cs);
+    let dci = ep_num * 2 + 1;
+    ic[1] = (u32)(1 | (1 << dci));
+    sc[0] = (u32)((dci << 27) | (speed << 20));
+    let epn = (u32*)((int)xhci_in_ctx + cs * (dci + 1));
+    epn[0] = (u32)(6 << 16);
+    epn[1] = (u32)((3 << 1) | (7 << 3) | (8 << 16));
+    let ra = (u64)ring | (u64)1;
+    epn[2] = (u32)(ra & (u64)0xFFFFFFFF);
+    epn[3] = (u32)(ra >> (u64)32);
+    epn[4] = (u32)((8 << 16) | 8);
+    let ictx = (u64)xhci_in_ctx;
+    if (!xhci_send_cmd((u32)(ictx & (u64)0xFFFFFFFF), (u32)(ictx >> (u64)32), (u32)0, (u32)((12 << 10) | (slot << 24)))) { return; }
+    if (is_mouse != 0) {
+        xhci_ms_slot = slot;
+        xhci_ms_dci = dci;
+        xhci_queue_ms_trb();
+    } else {
+        xhci_kbd_slot = slot;
+        xhci_kbd_dci = dci;
+        xhci_queue_kbd_trb();
+    }
+}
+
+void xhci_setup_hid_port(int port, int speed) {
     if (!xhci_send_cmd((u32)0, (u32)0, (u32)0, (u32)(9 << 10))) { return; }
     let slot = xhci_last_evt_slot;
     if (slot <= 0 || slot >= 32) { return; }
     xhci_zero_u8(xhci_in_ctx, 2048);
-    xhci_zero_u8(xhci_dev_ctx, 2048);
+    let dctx = xhci_dev_ctx;
+    if (xhci_kbd_slot > 0) { dctx = xhci_dev_ctx2; }
+    xhci_zero_u8(dctx, 2048);
     xhci_zero_u32(xhci_ep0_ring, 256);
     xhci_ep0_idx = 0; xhci_ep0_cyc = 1;
-    xhci_dcbaa[slot] = (u64)xhci_dev_ctx;
+    xhci_dcbaa[slot] = (u64)dctx;
     let cs = xhci_csz;
     let ic = (u32*)xhci_in_ctx;
     ic[1] = (u32)3;
@@ -203,27 +248,25 @@ void xhci_setup_kbd_port(int port, int speed) {
     let ictx = (u64)xhci_in_ctx;
     if (!xhci_send_cmd((u32)(ictx & (u64)0xFFFFFFFF), (u32)(ictx >> (u64)32), (u32)0, (u32)((11 << 10) | (slot << 24)))) { return; }
     xhci_zero_u8(xhci_desc_buf, 256);
-    if (!xhci_ctrl_xfer(slot, (u32)0x02000680, (u32)0x00400000, (u64)xhci_desc_buf, 64, 1)) { return; }
-    let ep_num = xhci_find_kbd_ep(64);
-    if (ep_num <= 0) { return; }
+    if (!xhci_ctrl_xfer(slot, (u32)0x02000680, (u32)0x00C00000, (u64)xhci_desc_buf, 192, 1)) { return; }
+    let k_if = 0;
+    let m_if = 0;
+    let k_ep = xhci_find_hid_ep(192, 1, &k_if);
+    let m_ep = xhci_find_hid_ep(192, 2, &m_if);
+    if (k_ep <= 0 && m_ep <= 0) { return; }
     let _sc1 = xhci_ctrl_xfer(slot, (u32)0x00010900, (u32)0x00000000, (u64)0, 0, 0);
-    let _sp0 = xhci_ctrl_xfer(slot, (u32)0x00000B21, (u32)0x00000000, (u64)0, 0, 0);
-    xhci_zero_u32(xhci_int_ring, 256);
-    xhci_int_idx = 0; xhci_int_cyc = 1;
-    let dci = ep_num * 2 + 1;
-    ic[1] = (u32)(1 | (1 << dci));
-    sc[0] = (u32)((dci << 27) | (speed << 20));
-    let epn = (u32*)((int)xhci_in_ctx + cs * (dci + 1));
-    epn[0] = (u32)(6 << 16);
-    epn[1] = (u32)((3 << 1) | (7 << 3) | (8 << 16));
-    let inta = (u64)xhci_int_ring | (u64)1;
-    epn[2] = (u32)(inta & (u64)0xFFFFFFFF);
-    epn[3] = (u32)(inta >> (u64)32);
-    epn[4] = (u32)((8 << 16) | 8);
-    if (!xhci_send_cmd((u32)(ictx & (u64)0xFFFFFFFF), (u32)(ictx >> (u64)32), (u32)0, (u32)((12 << 10) | (slot << 24)))) { return; }
-    xhci_kbd_slot = slot;
-    xhci_kbd_dci = dci;
-    xhci_queue_kbd_trb();
+    if (k_ep > 0 && xhci_kbd_slot == 0) {
+        let _sp0 = xhci_ctrl_xfer(slot, (u32)0x00000B21, (u32)k_if, (u64)0, 0, 0);
+        xhci_zero_u32(xhci_int_ring, 256);
+        xhci_int_idx = 0; xhci_int_cyc = 1;
+        xhci_cfg_int_ep(slot, speed, k_ep, xhci_int_ring, 0);
+    }
+    if (m_ep > 0 && xhci_ms_slot == 0) {
+        let _sp1 = xhci_ctrl_xfer(slot, (u32)0x00000B21, (u32)m_if, (u64)0, 0, 0);
+        xhci_zero_u32(xhci_ms_ring, 256);
+        xhci_ms_idx = 0; xhci_ms_cyc = 1;
+        xhci_cfg_int_ep(slot, speed, m_ep, xhci_ms_ring, 1);
+    }
 }
 
 bool xhci_reset_port(int port) {
@@ -250,15 +293,47 @@ void xhci_scan_ports() {
     let steps = 0;
     while (steps < limit_pci_devs()) {
         steps = steps + 1;
-        if (p > xhci_max_ports || xhci_kbd_slot > 0) { return; }
+        if (p > xhci_max_ports || (xhci_kbd_slot > 0 && xhci_ms_slot > 0)) { return; }
         if (xhci_reset_port(p)) {
             let sc = xhci_rd32(xhci_op, 0x400 + (p - 1) * 16);
             let spd = (int)((sc >> (u32)10) & (u32)15);
-            xhci_setup_kbd_port(p, spd);
+            xhci_setup_hid_port(p, spd);
         }
         p = p + 1;
     }
     k_warn_limit("xhci_ports");
+}
+
+void xhci_wait_bios_clear(int off) {
+    let t0 = pit_ticks;
+    let s2 = 0;
+    while (s2 < limit_net_poll()) {
+        s2 = s2 + 1;
+        if ((xhci_rd32(xhci_cap, off) & (u32)0x00010000) == (u32)0 || pit_ticks - t0 > (u64)50) { return; }
+        pause();
+    }
+    k_warn_limit("xhci_bios_w");
+}
+
+void xhci_bios_handoff(u32 hcc1) {
+    let xecp = (int)((hcc1 >> (u32)16) & (u32)0xFFFF) * 4;
+    if (xecp == 0) { return; }
+    let off = xecp;
+    let steps = 0;
+    while (steps < limit_pci_devs()) {
+        steps = steps + 1;
+        if (off <= 0) { return; }
+        let v = xhci_rd32(xhci_cap, off);
+        if ((v & (u32)0xFF) == (u32)1) {
+            xhci_wr32(xhci_cap, off, v | (u32)0x01000000);
+            xhci_wait_bios_clear(off);
+            return;
+        }
+        let nxt = (int)((v >> (u32)8) & (u32)0xFF) * 4;
+        if (nxt == 0) { return; }
+        off = off + nxt;
+    }
+    k_warn_limit("xhci_leg");
 }
 
 bool xhci_wait_ctrl_ready() {
@@ -278,6 +353,8 @@ void xhci_init() {
     xhci_ready = 0;
     xhci_kbd_slot = 0;
     xhci_kbd_dci = 0;
+    xhci_ms_slot = 0;
+    xhci_ms_dci = 0;
     let bar = pci_find_xhci_mmio();
     if (bar == (u64)0) { return; }
     vmm_map_mmio_2m(bar, 2);
@@ -285,6 +362,7 @@ void xhci_init() {
     let caplen = (int)(xhci_rd32(xhci_cap, 0) & (u32)0xFF);
     let hcs1 = xhci_rd32(xhci_cap, 4);
     let hcc1 = xhci_rd32(xhci_cap, 0x10);
+    xhci_bios_handoff(hcc1);
     xhci_max_ports = (int)((hcs1 >> (u32)24) & (u32)0xFF);
     if (xhci_max_ports > 16) { xhci_max_ports = 16; }
     xhci_csz = 32;
@@ -368,18 +446,46 @@ void xhci_push_key(u8 ch) {
     if (nxt != kbd_tail) { kbd_ring[kbd_head] = ch; kbd_head = nxt; }
 }
 
+void xhci_handle_mouse_evt() {
+    let btns = (int)xhci_ms_buf[0] & 7;
+    let dx = (int)xhci_ms_buf[1];
+    if (dx >= 128) { dx = dx - 256; }
+    let dy = (int)xhci_ms_buf[2];
+    if (dy >= 128) { dy = dy - 256; }
+    let mx = fb_w;
+    let my = fb_h;
+    if (mx < 640) { mx = 1280; }
+    if (my < 480) { my = 720; }
+    mouse_x = mouse_x + dx;
+    mouse_y = mouse_y + dy;
+    if (mouse_x < 0) { mouse_x = 0; }
+    if (mouse_y < 0) { mouse_y = 0; }
+    if (mouse_x >= mx - 9) { mouse_x = mx - 9; }
+    if (mouse_y >= my - 15) { mouse_y = my - 15; }
+    mouse_btns = btns;
+    mouse_dirty = 1;
+    xhci_queue_ms_trb();
+}
+
 void xhci_poll_kbd() {
-    if (xhci_ready == 0 || xhci_kbd_slot <= 0) { return; }
+    if (xhci_ready == 0 || (xhci_kbd_slot <= 0 && xhci_ms_slot <= 0)) { return; }
     let off = xhci_evt_idx * 4;
     mfence();
     let d3 = xhci_evt_ring[off + 3];
     if (((int)d3 & 1) != xhci_evt_cyc) { return; }
     let etype = (int)((d3 >> (u32)10) & (u32)63);
+    let eslot = (int)((d3 >> (u32)24) & (u32)255);
+    let edci = (int)((d3 >> (u32)16) & (u32)31);
     xhci_evt_idx = xhci_evt_idx + 1;
     if (xhci_evt_idx >= 64) { xhci_evt_idx = 0; xhci_evt_cyc = 1 - xhci_evt_cyc; }
     let erdp = (u64)((int)xhci_evt_ring + xhci_evt_idx * 16) | (u64)8;
     xhci_wr64(xhci_rt, 0x38, erdp);
     if (etype != 32) { return; }
+    if (eslot == xhci_ms_slot && edci == xhci_ms_dci) {
+        xhci_handle_mouse_evt();
+        return;
+    }
+    if (eslot != xhci_kbd_slot || edci != xhci_kbd_dci) { return; }
     let mod = (int)xhci_kbd_buf[0];
     let i = 0;
     let steps = 0;
