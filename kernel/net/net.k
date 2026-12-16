@@ -256,10 +256,12 @@ void cmd_ifconfig_set(u8* args, int len) {
 
 void cmd_ifconfig() {
     if (vnet_ready == 0) {
-        con_puts("net: no virtio-net NIC detected\n");
+        con_puts("net: no supported NIC detected (virtio-net / intel-e1000 / rtl8139)\n");
         return;
     }
-    con_puts("eth0: virtio-net io=");
+    if (nic_type == 1) { con_puts("eth0: virtio-net io="); }
+    else if (nic_type == 2) { con_puts("eth0: intel-e1000 mmio="); }
+    else { con_puts("eth0: rtl8139 io="); }
     con_put_hex((u64)vnet_io);
     if (net_has_dhcp != 0) { con_puts(" (dhcp)"); } else { con_puts(" (static)"); }
     con_puts("\n  mac  : ");

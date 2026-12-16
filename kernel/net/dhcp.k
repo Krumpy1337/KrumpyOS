@@ -109,7 +109,7 @@ int dhcp_wait_reply(int want_type) {
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (pit_ticks - t0 > (u64)250) { return 0; }
+        if (pit_ticks - t0 > (u64)400) { return 0; }
         let n = vnet_recv(net_rx);
         if (n >= 285 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 68 && net_rx[42] == (u8)2 && net_get_be32(net_rx, 46) == 0x4B434F52) {
             buf_copy(dhcp_yiaddr, (u8*)((int)net_rx + 58), 4);
@@ -148,6 +148,11 @@ void cmd_dhcp() {
     }
     con_puts("dhcp: requesting lease...\n");
     if (net_dhcp_acquire()) {
+        let nid = ramfs_find((u8*)"/etc/net.conf", 13);
+        if (nid >= 0) {
+            ramfs_used[nid] = 0;
+            kfs_sync_slot(nid);
+        }
         con_puts("dhcp: bound ");
         net_print_ip(net_ip);
         con_puts(" gw ");

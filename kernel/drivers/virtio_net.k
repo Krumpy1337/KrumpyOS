@@ -73,7 +73,7 @@ void vnet_post_rx_all() {
     k_warn_limit("vnet_post_rx");
 }
 
-bool vnet_init() {
+bool vnet_hw_init() {
     vnet_ready = 0;
     vnet_io = pci_find_io_bar0(VNET_VENDOR, VNET_DEVICE);
     if (vnet_io < 0) { return false; }
@@ -126,7 +126,7 @@ bool vnet_wait_tx() {
     return false;
 }
 
-bool vnet_send(u8* frame, int len) {
+bool vnet_hw_send(u8* frame, int len) {
     if (vnet_ready == 0 || len <= 0 || len > 1514) { return false; }
     let i = 0;
     let steps = 0;
@@ -151,7 +151,7 @@ bool vnet_send(u8* frame, int len) {
     return false;
 }
 
-int vnet_recv(u8* out_frame) {
+int vnet_hw_recv(u8* out_frame) {
     if (vnet_ready == 0) { return 0; }
     mfence();
     let uidx = vq_get_u16(vq_rx, vnet_rx_used_off + 2);

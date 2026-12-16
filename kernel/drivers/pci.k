@@ -59,7 +59,7 @@ int pci_scan_bus_mmio(int bus, int want_vendor, int want_device) {
         let did = (id >> 16) & 0xFFFF;
         if (ven == want_vendor && did == want_device) {
             let cmd = pci_read32(bus, dev, 0, 4);
-            pci_write32(bus, dev, 0, 4, cmd | (u32)0x02);
+            pci_write32(bus, dev, 0, 4, cmd | (u32)0x06);
             let bar0 = (int)pci_read32(bus, dev, 0, 16);
             return bar0 & 0xFFFFFFF0;
         }
@@ -80,6 +80,45 @@ int pci_find_mmio_bar0(int want_vendor, int want_device) {
         bus = bus + 1;
     }
     k_warn_limit("pci_find_mmio");
+    return 0;
+}
+
+int pci_scan_bus_nic_mmio(int bus, int want_vendor) {
+    let dev = 0;
+    let steps = 0;
+    while (steps < limit_pci_devs()) {
+        steps = steps + 1;
+        if (dev >= 32) { return 0; }
+        let id = (int)pci_read32(bus, dev, 0, 0);
+        let ven = id & 0xFFFF;
+        let cls = (int)pci_read32(bus, dev, 0, 8);
+        let base_cls = (cls >> 24) & 0xFF;
+        let sub_cls = (cls >> 16) & 0xFF;
+        if (ven == want_vendor && base_cls == 2 && sub_cls == 0) {
+            let cmd = pci_read32(bus, dev, 0, 4);
+            pci_write32(bus, dev, 0, 4, cmd | (u32)0x06);
+            let bar0 = (int)pci_read32(bus, dev, 0, 16);
+            if ((bar0 & 1) == 0 && (bar0 & 0xFFFFFFF0) != 0) {
+                return bar0 & 0xFFFFFFF0;
+            }
+        }
+        dev = dev + 1;
+    }
+    k_warn_limit("pci_scan_nic");
+    return 0;
+}
+
+int pci_find_nic_mmio(int want_vendor) {
+    let bus = 0;
+    let steps = 0;
+    while (steps < limit_pci_buses()) {
+        steps = steps + 1;
+        if (bus >= 8) { return 0; }
+        let res = pci_scan_bus_nic_mmio(bus, want_vendor);
+        if (res != 0) { return res; }
+        bus = bus + 1;
+    }
+    k_warn_limit("pci_find_nic");
     return 0;
 }
 
@@ -118,6 +157,8 @@ void pci_list_bus(int bus) {
             pci_print_hex16(did);
             if (ven == 0x1AF4 && did == 0x1000) { con_puts("  virtio-net"); }
             if (ven == 0x1AF4 && did == 0x1004) { con_puts("  virtio-scsi"); }
+            if (ven == 0x8086 && ((int)(pci_read32(bus, dev, 0, 8) >> (u32)24) & 0xFF) == 2) { con_puts("  intel-e1000"); }
+            if (ven == 0x10EC && did == 0x8139) { con_puts("  rtl8139"); }
             con_putc((u8)10);
         }
         dev = dev + 1;
