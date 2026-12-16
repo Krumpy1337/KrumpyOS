@@ -106,8 +106,16 @@ void kterm_puts(char* s) {
 
 void kterm_init() {
     kterm_clear();
-    kterm_puts("kterm 0.1.1 - bash-style terminal (Tab, Arrows, History, PgUp/PgDn)\n");
-    kterm_puts("type 'help', 'kfetch', 'ls', 'ifconfig', 'kpkg' or any /bin app:\n");
+    kterm_puts("kterm 0.2.0 - kOS bash-style terminal (Tab, Arrows, History, PgUp/PgDn)\n");
+    kterm_puts("usb/xhci: ready=");
+    kterm_putc((u8)(48 + xhci_ready));
+    kterm_puts(" ports=");
+    kterm_putc((u8)(48 + (xhci_ports_seen % 10)));
+    kterm_puts(" kbd_slot=");
+    kterm_putc((u8)(48 + (xhci_kbd_slot % 10)));
+    kterm_puts(" ms_slot=");
+    kterm_putc((u8)(48 + (xhci_ms_slot % 10)));
+    kterm_puts("\n");
 }
 
 void kterm_scroll_by(int delta, int vis_rows) {

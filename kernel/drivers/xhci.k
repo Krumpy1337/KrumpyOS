@@ -37,6 +37,7 @@ static int xhci_kbd_slot;
 static int xhci_kbd_dci;
 static int xhci_ms_slot;
 static int xhci_ms_dci;
+static int xhci_ports_seen;
 static int xhci_last_evt_slot;
 static int xhci_last_evt_cc;
 
@@ -289,12 +290,14 @@ bool xhci_reset_port(int port) {
 }
 
 void xhci_scan_ports() {
+    xhci_ports_seen = 0;
     let p = 1;
     let steps = 0;
     while (steps < limit_pci_devs()) {
         steps = steps + 1;
         if (p > xhci_max_ports || (xhci_kbd_slot > 0 && xhci_ms_slot > 0)) { return; }
         if (xhci_reset_port(p)) {
+            xhci_ports_seen = xhci_ports_seen + 1;
             let sc = xhci_rd32(xhci_op, 0x400 + (p - 1) * 16);
             let spd = (int)((sc >> (u32)10) & (u32)15);
             xhci_setup_hid_port(p, spd);
@@ -336,6 +339,17 @@ void xhci_bios_handoff(u32 hcc1) {
     k_warn_limit("xhci_leg");
 }
 
+void xhci_wait_halted() {
+    let t0 = pit_ticks;
+    let steps = 0;
+    while (steps < limit_net_poll()) {
+        steps = steps + 1;
+        if ((xhci_rd32(xhci_op, 4) & (u32)1) != (u32)0 || pit_ticks - t0 > (u64)30) { return; }
+        pause();
+    }
+    k_warn_limit("xhci_hlt");
+}
+
 bool xhci_wait_ctrl_ready() {
     let t0 = pit_ticks;
     let steps = 0;
@@ -370,7 +384,8 @@ void xhci_init() {
     xhci_op = xhci_cap + (u64)caplen;
     xhci_db = xhci_cap + (u64)(xhci_rd32(xhci_cap, 0x14) & (u32)0xFFFFFFFC);
     xhci_rt = xhci_cap + (u64)(xhci_rd32(xhci_cap, 0x18) & (u32)0xFFFFFFE0);
-    xhci_wr32(xhci_op, 0, (u32)0);
+    xhci_wr32(xhci_op, 0, xhci_rd32(xhci_op, 0) & (u32)0xFFFFFFFE);
+    xhci_wait_halted();
     xhci_wr32(xhci_op, 0, (u32)2);
     if (!xhci_wait_ctrl_ready()) { return; }
     xhci_zero_u32(xhci_cmd_ring, 256);

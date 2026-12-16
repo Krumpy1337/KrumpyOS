@@ -133,6 +133,12 @@ u64 pci_scan_bus_xhci(int bus) {
         if ((id & 0xFFFF) != 0xFFFF && (id & 0xFFFF) != 0 && ((cls >> 24) & 0xFF) == 12 && ((cls >> 16) & 0xFF) == 3 && ((cls >> 8) & 0xFF) == 48) {
             let cmd = pci_read32(bus, dev, 0, 4);
             pci_write32(bus, dev, 0, 4, cmd | (u32)0x06);
+            if ((id & 0xFFFF) == 0x8086) {
+                let u3m = pci_read32(bus, dev, 0, 0xDC);
+                pci_write32(bus, dev, 0, 0xD8, u3m);
+                let u2m = pci_read32(bus, dev, 0, 0xD4);
+                pci_write32(bus, dev, 0, 0xD0, u2m);
+            }
             let b0 = (u64)(pci_read32(bus, dev, 0, 16) & (u32)0xFFFFFFF0);
             let b1 = (u64)pci_read32(bus, dev, 0, 20);
             if ((pci_read32(bus, dev, 0, 16) & (u32)6) == (u32)4) { return b0 | (b1 << (u64)32); }
