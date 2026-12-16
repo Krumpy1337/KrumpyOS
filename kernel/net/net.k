@@ -1,7 +1,19 @@
 static u8 net_tx[1600];
 static u8 net_rx[1600];
+static u8 net_ip[4];
+static u8 net_mask[4];
+static u8 net_gw[4];
 static u8 net_gw_mac[6];
 static int net_gw_known;
+static int net_has_dhcp;
+
+void net_set_defaults() {
+    net_ip[0] = (u8)10; net_ip[1] = (u8)0; net_ip[2] = (u8)2; net_ip[3] = (u8)15;
+    net_mask[0] = (u8)255; net_mask[1] = (u8)255; net_mask[2] = (u8)255; net_mask[3] = (u8)0;
+    net_gw[0] = (u8)10; net_gw[1] = (u8)0; net_gw[2] = (u8)2; net_gw[3] = (u8)2;
+    net_gw_known = 0;
+    net_has_dhcp = 0;
+}
 
 void net_put_be16(u8* b, int off, int v) {
     b[off] = (u8)((v >> 8) & 0xFF);
@@ -10,6 +22,11 @@ void net_put_be16(u8* b, int off, int v) {
 
 int net_get_be16(u8* b, int off) {
     return ((int)b[off] << 8) | (int)b[off + 1];
+}
+
+void net_put_be32(u8* b, int off, int v) {
+    net_put_be16(b, off, (v >> 16) & 0xFFFF);
+    net_put_be16(b, off + 2, v & 0xFFFF);
 }
 
 int net_checksum(u8* b, int off, int len) {
@@ -31,13 +48,46 @@ int net_checksum(u8* b, int off, int len) {
     return 0;
 }
 
-void net_set_ip(u8* b, int off, int a, int c, int d, int e) {
-    b[off] = (u8)a; b[off + 1] = (u8)c; b[off + 2] = (u8)d; b[off + 3] = (u8)e;
+void net_print_ip(u8* ip) {
+    con_put_u64((u64)ip[0]); con_putc((u8)46);
+    con_put_u64((u64)ip[1]); con_putc((u8)46);
+    con_put_u64((u64)ip[2]); con_putc((u8)46);
+    con_put_u64((u64)ip[3]);
 }
 
-bool net_arp_resolve_gw() {
-    if (net_gw_known != 0) { return true; }
-    // Broadcast Ethernet header + ARP request for 10.0.2.2 from 10.0.2.15
+bool net_parse_ip(u8* s, int len, u8* out) {
+    let oct = 0;
+    let val = 0;
+    let digits = 0;
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if (i >= len) {
+            if (oct != 3 || digits == 0 || val > 255) { return false; }
+            out[3] = (u8)val;
+            return true;
+        }
+        let b = (int)s[i];
+        if (b == 46) {
+            if (oct >= 3 || digits == 0 || val > 255) { return false; }
+            out[oct] = (u8)val;
+            oct = oct + 1;
+            val = 0;
+            digits = 0;
+        } else if (b >= 48 && b <= 57) {
+            val = val * 10 + (b - 48);
+            digits = digits + 1;
+        } else {
+            return false;
+        }
+        i = i + 1;
+    }
+    k_warn_limit("net_parse_ip");
+    return false;
+}
+
+bool net_arp_resolve(u8* target_ip, u8* out_mac) {
     net_tx[0] = (u8)0xFF; net_tx[1] = (u8)0xFF; net_tx[2] = (u8)0xFF;
     net_tx[3] = (u8)0xFF; net_tx[4] = (u8)0xFF; net_tx[5] = (u8)0xFF;
     buf_copy((u8*)((int)net_tx + 6), vnet_mac, 6);
@@ -47,18 +97,17 @@ bool net_arp_resolve_gw() {
     net_tx[18] = (u8)6; net_tx[19] = (u8)4;
     net_put_be16(net_tx, 20, 1);
     buf_copy((u8*)((int)net_tx + 22), vnet_mac, 6);
-    net_set_ip(net_tx, 28, 10, 0, 2, 15);
+    buf_copy((u8*)((int)net_tx + 28), net_ip, 4);
     net_tx[32] = (u8)0; net_tx[33] = (u8)0; net_tx[34] = (u8)0;
     net_tx[35] = (u8)0; net_tx[36] = (u8)0; net_tx[37] = (u8)0;
-    net_set_ip(net_tx, 38, 10, 0, 2, 2);
+    buf_copy((u8*)((int)net_tx + 38), target_ip, 4);
     if (!vnet_send(net_tx, 42)) { return false; }
 
     let steps = 0;
     while (steps < limit_net_poll()) {
         steps = steps + 1;
-        if (vnet_recv(net_rx) >= 42 && net_get_be16(net_rx, 12) == 0x0806 && net_get_be16(net_rx, 20) == 2) {
-            buf_copy(net_gw_mac, (u8*)((int)net_rx + 22), 6);
-            net_gw_known = 1;
+        if (vnet_recv(net_rx) >= 42 && net_get_be16(net_rx, 12) == 0x0806 && net_get_be16(net_rx, 20) == 2 && buf_eq_buf((u8*)((int)net_rx + 28), 4, target_ip, 4)) {
+            buf_copy(out_mac, (u8*)((int)net_rx + 22), 6);
             return true;
         }
         pause();
@@ -67,21 +116,34 @@ bool net_arp_resolve_gw() {
     return false;
 }
 
-bool net_ping_once(int seq) {
-    buf_copy(net_tx, net_gw_mac, 6);
+bool net_same_subnet(u8* dst) {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_kfs_secs()) {
+        steps = steps + 1;
+        if (i >= 4) { return true; }
+        if (((int)dst[i] & (int)net_mask[i]) != ((int)net_ip[i] & (int)net_mask[i])) {
+            return false;
+        }
+        i = i + 1;
+    }
+    k_warn_limit("net_subnet");
+    return false;
+}
+
+bool net_ping_once(u8* dst_ip, u8* dst_mac, int seq) {
+    buf_copy(net_tx, dst_mac, 6);
     buf_copy((u8*)((int)net_tx + 6), vnet_mac, 6);
     net_put_be16(net_tx, 12, 0x0800);
-    // IPv4 header (20 bytes at offset 14) + ICMP (16 bytes at offset 34) = 36 bytes
     net_tx[14] = (u8)0x45; net_tx[15] = (u8)0;
     net_put_be16(net_tx, 16, 36);
     net_put_be16(net_tx, 18, 0x1234 + seq);
     net_put_be16(net_tx, 20, 0);
     net_tx[22] = (u8)64; net_tx[23] = (u8)1;
     net_put_be16(net_tx, 24, 0);
-    net_set_ip(net_tx, 26, 10, 0, 2, 15);
-    net_set_ip(net_tx, 30, 10, 0, 2, 2);
+    buf_copy((u8*)((int)net_tx + 26), net_ip, 4);
+    buf_copy((u8*)((int)net_tx + 30), dst_ip, 4);
     net_put_be16(net_tx, 24, net_checksum(net_tx, 14, 20));
-    // ICMP Echo Request (type 8, code 0)
     net_tx[34] = (u8)8; net_tx[35] = (u8)0;
     net_put_be16(net_tx, 36, 0);
     net_put_be16(net_tx, 38, 0x4B43);
@@ -97,7 +159,9 @@ bool net_ping_once(int seq) {
         steps = steps + 1;
         if (vnet_recv(net_rx) >= 42 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)1 && net_rx[34] == (u8)0) {
             let dt = pit_ticks - t0;
-            con_puts("reply from 10.0.2.2: icmp_seq=");
+            con_puts("reply from ");
+            net_print_ip((u8*)((int)net_rx + 26));
+            con_puts(": icmp_seq=");
             con_put_u64((u64)seq);
             con_puts(" ttl=");
             con_put_u64((u64)net_rx[22]);
@@ -119,13 +183,17 @@ void cmd_ifconfig() {
     }
     con_puts("eth0: virtio-net io=");
     con_put_hex((u64)vnet_io);
-    con_puts("\n  mac : ");
+    if (net_has_dhcp != 0) { con_puts(" (dhcp)"); } else { con_puts(" (static)"); }
+    con_puts("\n  mac  : ");
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
         steps = steps + 1;
         if (i >= 6) {
-            con_puts("\n  ip  : 10.0.2.15/24\n  gw  : 10.0.2.2\n");
+            con_puts("\n  ip   : "); net_print_ip(net_ip);
+            con_puts("\n  mask : "); net_print_ip(net_mask);
+            con_puts("\n  gw   : "); net_print_ip(net_gw);
+            con_putc((u8)10);
             return;
         }
         if (i > 0) { con_putc((u8)58); }
@@ -139,24 +207,46 @@ void cmd_ifconfig() {
     k_warn_limit("cmd_ifconfig");
 }
 
-void cmd_ping() {
+static u8 ping_target[4];
+static u8 ping_mac[6];
+
+void cmd_ping_ip(u8* arg, int alen) {
     if (vnet_ready == 0) {
         con_puts("ping: no network interface\n");
         return;
     }
-    con_puts("PING 10.0.2.2 (QEMU gateway)\n");
-    if (!net_arp_resolve_gw()) {
-        con_puts("ping: ARP resolution failed\n");
-        return;
+    if (alen > 0) {
+        if (!net_parse_ip(arg, alen, ping_target)) {
+            con_puts("ping: invalid IPv4 address\n");
+            return;
+        }
+    } else {
+        buf_copy(ping_target, net_gw, 4);
+    }
+    con_puts("PING ");
+    net_print_ip(ping_target);
+    con_putc((u8)10);
+    if (net_same_subnet(ping_target)) {
+        if (!net_arp_resolve(ping_target, ping_mac)) {
+            con_puts("ping: ARP failed\n");
+            return;
+        }
+    } else {
+        if (net_gw_known == 0) {
+            if (!net_arp_resolve(net_gw, net_gw_mac)) {
+                con_puts("ping: gateway ARP failed\n");
+                return;
+            }
+            net_gw_known = 1;
+        }
+        buf_copy(ping_mac, net_gw_mac, 6);
     }
     let seq = 1;
     let steps = 0;
     while (steps < limit_kfs_secs()) {
         steps = steps + 1;
         if (seq > 3) { return; }
-        if (!net_ping_once(seq)) {
-            con_puts("ping: timeout\n");
-        }
+        if (!net_ping_once(ping_target, ping_mac, seq)) { con_puts("ping: timeout\n"); }
         seq = seq + 1;
     }
     k_warn_limit("cmd_ping");

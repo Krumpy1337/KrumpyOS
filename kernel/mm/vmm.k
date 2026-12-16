@@ -5,6 +5,7 @@ const PTE_HUGE = 0x80;
 align(4096) static u64 vmm_pml4[512];
 align(4096) static u64 vmm_pdpt[512];
 align(4096) static u64 vmm_pd[512];
+align(4096) static u64 vmm_mmio_pd[512];
 
 void vmm_zero_page(u64* page) {
     let i = 0;
@@ -76,4 +77,25 @@ bool vmm_map_4k(u64 virt, u64 phys, u64 flags) {
     pt[pt_i] = phys | flags | (u64)PTE_PRESENT;
     invlpg((u8*)virt);
     return true;
+}
+
+void vmm_map_mmio_2m(u64 phys_base, int count_2m) {
+    let base = phys_base & ((u64)0 - (u64)2097152);
+    let pdpt_i = (int)((base >> (u64)30) & (u64)511);
+    let pd_start = (int)((base >> (u64)21) & (u64)511);
+    vmm_zero_page(vmm_mmio_pd);
+    vmm_pdpt[pdpt_i] = (u64)vmm_mmio_pd | (u64)(PTE_PRESENT | PTE_WRITE);
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (i >= count_2m) {
+            write_cr3((u64)vmm_pml4);
+            return;
+        }
+        let addr = base + (u64)(i * 2097152);
+        vmm_mmio_pd[pd_start + i] = addr | (u64)(PTE_PRESENT | PTE_WRITE | PTE_HUGE);
+        i = i + 1;
+    }
+    k_warn_limit("vmm_map_mmio");
 }

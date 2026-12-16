@@ -6,6 +6,8 @@ $qemu = 'C:\Program Files\qemu\qemu-system-x86_64.exe'
 $srcs = @(
     'kernel/limits.k',
     'kernel/console/serial.k',
+    'kernel/console/font8x8.k',
+    'kernel/drivers/fb.k',
     'kernel/console/vga.k',
     'kernel/console/kbd.k',
     'kernel/arch/idt.k',
@@ -19,6 +21,7 @@ $srcs = @(
     'kernel/console/vfs.k',
     'kernel/fs/kfs.k',
     'kernel/net/net.k',
+    'kernel/net/dhcp.k',
     'kernel/proc/proc.k',
     'kernel/proc/elf.k',
     'kernel/k/k_tok.k',

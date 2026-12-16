@@ -22,6 +22,10 @@ void vga_update_cursor() {
 }
 
 void vga_clear() {
+    if (fb_active != 0) {
+        fb_clear();
+        return;
+    }
     if (vga_attr == 0) { vga_attr = VGA_ATTR; }
     let buf = (volatile u16*)VGA_ADDR;
     let blank = (u16)(32 | (vga_attr << 8));
@@ -94,6 +98,10 @@ void vga_backspace() {
 }
 
 void vga_putc(u8 ch) {
+    if (fb_active != 0) {
+        fb_putc(ch);
+        return;
+    }
     if (ch == (u8)10) {
         vga_newline();
         return;

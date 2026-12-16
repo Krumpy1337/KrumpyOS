@@ -34,6 +34,27 @@ int pci_find_io_bar0(int want_vendor, int want_device) {
     return -1;
 }
 
+int pci_find_mmio_bar0(int want_vendor, int want_device) {
+    let dev = 0;
+    let steps = 0;
+    while (steps < limit_pci_devs()) {
+        steps = steps + 1;
+        if (dev >= 32) { return 0; }
+        let id = (int)pci_read32(0, dev, 0, 0);
+        let ven = id & 0xFFFF;
+        let did = (id >> 16) & 0xFFFF;
+        if (ven == want_vendor && did == want_device) {
+            let cmd = pci_read32(0, dev, 0, 4);
+            pci_write32(0, dev, 0, 4, cmd | (u32)0x02);
+            let bar0 = (int)pci_read32(0, dev, 0, 16);
+            return bar0 & 0xFFFFFFF0;
+        }
+        dev = dev + 1;
+    }
+    k_warn_limit("pci_find_mmio");
+    return 0;
+}
+
 void pci_print_hex16(int v) {
     let sh = 12;
     let steps = 0;

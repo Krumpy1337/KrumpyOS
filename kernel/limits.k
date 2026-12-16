@@ -27,3 +27,5 @@ int limit_elf_pages() { return 65; }
 int limit_pci_devs() { return 33; }
 int limit_net_poll() { return 500000; }
 int limit_net_bytes() { return 1600; }
+int limit_fb_dim() { return 1281; }
+int limit_fb_pixels() { return 1000000; }

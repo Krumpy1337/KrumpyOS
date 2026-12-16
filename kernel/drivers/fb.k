@@ -1,0 +1,215 @@
+const VBE_INDEX = 0x01CE;
+const VBE_DATA = 0x01CF;
+
+static u32* fb_ptr;
+static u64 fb_phys;
+static int fb_active;
+static int fb_w;
+static int fb_h;
+static int fb_scale;
+static int fb_cols;
+static int fb_rows;
+static int fb_col;
+static int fb_row;
+
+void vbe_write(int idx, int val) {
+    outw((u16)VBE_INDEX, (u16)idx);
+    outw((u16)VBE_DATA, (u16)val);
+}
+
+u32 fb_palette(int idx) {
+    let c = idx & 15;
+    if (c == 0) { return (u32)0x00101218; }
+    if (c == 1) { return (u32)0x002255AA; }
+    if (c == 2) { return (u32)0x0033AA55; }
+    if (c == 3) { return (u32)0x0033AAAA; }
+    if (c == 4) { return (u32)0x00CC4444; }
+    if (c == 5) { return (u32)0x00AA44AA; }
+    if (c == 6) { return (u32)0x00CC8833; }
+    if (c == 7) { return (u32)0x00CCCCCC; }
+    if (c == 10) { return (u32)0x0055EE88; }
+    if (c == 11) { return (u32)0x0055DDFF; }
+    if (c == 14) { return (u32)0x00FFDD55; }
+    return (u32)0x00F0F2F8;
+}
+
+void fb_fill_row(int row_off, int w, u32 col) {
+    let dx = 0;
+    let sx = 0;
+    while (sx < limit_fb_dim()) {
+        sx = sx + 1;
+        if (dx >= w) { return; }
+        fb_ptr[row_off + dx] = col;
+        dx = dx + 1;
+    }
+    k_warn_limit("fb_fill_row");
+}
+
+void fb_fill_rect(int x, int y, int w, int h, u32 col) {
+    let dy = 0;
+    let steps = 0;
+    while (steps < limit_fb_dim()) {
+        steps = steps + 1;
+        if (dy >= h) { return; }
+        fb_fill_row((y + dy) * fb_w + x, w, col);
+        dy = dy + 1;
+    }
+    k_warn_limit("fb_fill_rect");
+}
+
+void fb_clear() {
+    let total = fb_w * fb_h;
+    let bg = fb_palette(0);
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_fb_pixels()) {
+        steps = steps + 1;
+        if (i >= total) {
+            fb_col = 0;
+            fb_row = 0;
+            return;
+        }
+        fb_ptr[i] = bg;
+        i = i + 1;
+    }
+    k_warn_limit("fb_clear");
+}
+
+void fb_scroll() {
+    let cell_h = 8 * fb_scale;
+    let shift = cell_h * fb_w;
+    let total = fb_w * fb_h;
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_fb_pixels()) {
+        steps = steps + 1;
+        if (i >= total - shift) {
+            fb_fill_rect(0, fb_h - cell_h, fb_w, cell_h, fb_palette(0));
+            fb_row = fb_rows - 1;
+            return;
+        }
+        fb_ptr[i] = fb_ptr[i + shift];
+        i = i + 1;
+    }
+    k_warn_limit("fb_scroll");
+}
+
+void fb_draw_row(int px, int py, int row_bits, u32 fg, u32 bg) {
+    let c = 0;
+    let cs = 0;
+    while (cs < limit_swatch()) {
+        cs = cs + 1;
+        if (c >= 8) { return; }
+        let col = bg;
+        if ((row_bits & (128 >> c)) != 0) { col = fg; }
+        fb_fill_rect(px + c * fb_scale, py, fb_scale, fb_scale, col);
+        c = c + 1;
+    }
+    k_warn_limit("fb_draw_row");
+}
+
+void fb_draw_char(int cx, int cy, u8 ch, int attr) {
+    let g = font8x8_glyph((int)ch);
+    let fg = fb_palette(attr & 15);
+    let bg = fb_palette((attr >> 4) & 15);
+    let px = cx * 8 * fb_scale;
+    let py = cy * 8 * fb_scale;
+    let r = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (r >= 8) { return; }
+        let row_bits = (int)((g >> (u64)((7 - r) * 8)) & (u64)0xFF);
+        fb_draw_row(px, py + r * fb_scale, row_bits, fg, bg);
+        r = r + 1;
+    }
+    k_warn_limit("fb_draw_char");
+}
+
+void fb_putc(u8 ch) {
+    if (ch == (u8)10) {
+        fb_col = 0;
+        fb_row = fb_row + 1;
+        if (fb_row >= fb_rows) { fb_scroll(); }
+        return;
+    }
+    if (ch == (u8)8) {
+        if (fb_col > 0) {
+            fb_col = fb_col - 1;
+            fb_draw_char(fb_col, fb_row, (u8)32, 0x0F);
+        }
+        return;
+    }
+    if (ch < (u8)32) { return; }
+    let attr = vga_attr;
+    if (attr == 0) { attr = 0x0F; }
+    fb_draw_char(fb_col, fb_row, ch, attr);
+    fb_col = fb_col + 1;
+    if (fb_col >= fb_cols) {
+        fb_col = 0;
+        fb_row = fb_row + 1;
+        if (fb_row >= fb_rows) { fb_scroll(); }
+    }
+}
+
+bool fb_set_mode(int w, int h, int sc) {
+    if (w == 0) {
+        vbe_write(4, 0);
+        fb_active = 0;
+        vga_clear();
+        return true;
+    }
+    if (fb_phys == (u64)0) {
+        let bar = pci_find_mmio_bar0(0x1234, 0x1111);
+        if (bar == 0) { return false; }
+        fb_phys = (u64)bar & (u64)0xFFFFFFFF;
+        vmm_map_mmio_2m(fb_phys, 4);
+        fb_ptr = (u32*)fb_phys;
+    }
+    vbe_write(4, 0);
+    vbe_write(1, w);
+    vbe_write(2, h);
+    vbe_write(3, 32);
+    vbe_write(4, 0x41);
+    fb_w = w;
+    fb_h = h;
+    fb_scale = sc;
+    fb_cols = w / (8 * sc);
+    fb_rows = h / (8 * sc);
+    fb_active = 1;
+    fb_clear();
+    return true;
+}
+
+void cmd_res(u8* arg, int alen) {
+    if (alen == 0) {
+        if (fb_active == 0) {
+            con_puts("display: text (80x25 VGA)\n");
+        } else {
+            con_puts("display: ");
+            con_put_u64((u64)fb_w); con_putc((u8)120); con_put_u64((u64)fb_h);
+            con_puts(" scale="); con_put_u64((u64)fb_scale); con_putc((u8)10);
+        }
+        con_puts("modes: res text | 640x480 | 800x600 | 1024x768 | 1280x720\n");
+        return;
+    }
+    let sc = fb_scale;
+    if (sc < 1) { sc = 1; }
+    if (buf_eq(arg, alen, "text")) { let ok = fb_set_mode(0, 0, 1); return; }
+    if (buf_eq(arg, alen, "640x480")) { let ok = fb_set_mode(640, 480, sc); return; }
+    if (buf_eq(arg, alen, "800x600")) { let ok = fb_set_mode(800, 600, sc); return; }
+    if (buf_eq(arg, alen, "1024x768")) { let ok = fb_set_mode(1024, 768, sc); return; }
+    if (buf_eq(arg, alen, "1280x720")) { let ok = fb_set_mode(1280, 720, sc); return; }
+    con_puts("res: unknown mode (use text, 640x480, 800x600, 1024x768, 1280x720)\n");
+}
+
+void cmd_scale(u8* arg, int alen) {
+    if (fb_active == 0) {
+        con_puts("scale: switch to a framebuffer mode first (e.g. res 1024x768)\n");
+        return;
+    }
+    if (buf_eq(arg, alen, "1")) { let ok = fb_set_mode(fb_w, fb_h, 1); return; }
+    if (buf_eq(arg, alen, "2")) { let ok = fb_set_mode(fb_w, fb_h, 2); return; }
+    if (buf_eq(arg, alen, "3")) { let ok = fb_set_mode(fb_w, fb_h, 3); return; }
+    con_puts("usage: scale 1 | scale 2 | scale 3\n");
+}

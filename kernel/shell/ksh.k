@@ -1,61 +1,43 @@
 static u8 ksh_line[128];
 static u8 ksh_edit_line[128];
 
-bool ksh_exec_prefix(u8* line, int len) {
-    assert(len >= 0);
-    if (buf_starts_with(line, len, "echo ")) {
-        let arg = (u8*)((int)line + 5);
-        con_put_buf(arg, len - 5);
-        con_putc((u8)10);
+bool ksh_exec_prefix_net(u8* line, int len) {
+    if (buf_starts_with(line, len, "ping ")) {
+        cmd_ping_ip((u8*)((int)line + 5), len - 5);
         return true;
     }
-    if (buf_starts_with(line, len, "cat ")) {
-        let arg = (u8*)((int)line + 4);
-        vfs_cat(arg, len - 4);
+    if (buf_starts_with(line, len, "res ")) {
+        cmd_res((u8*)((int)line + 4), len - 4);
         return true;
     }
-    if (buf_starts_with(line, len, "write ")) {
-        let arg = (u8*)((int)line + 6);
-        cmd_write_file(arg, len - 6);
-        return true;
-    }
-    if (buf_starts_with(line, len, "ked ")) {
-        let arg = (u8*)((int)line + 4);
-        cmd_kvi(arg, len - 4);
-        return true;
-    }
-    if (buf_eq(line, len, "ked")) {
-        cmd_kvi((u8*)"untitled.k", 10);
-        return true;
-    }
-    if (buf_starts_with(line, len, "rm ")) {
-        let arg = (u8*)((int)line + 3);
-        vfs_rm(arg, len - 3);
-        return true;
-    }
-    if (buf_starts_with(line, len, "k ")) {
-        let arg = (u8*)((int)line + 2);
-        cmd_k_tool(arg, len - 2);
+    if (buf_starts_with(line, len, "scale ")) {
+        cmd_scale((u8*)((int)line + 6), len - 6);
         return true;
     }
     if (buf_starts_with(line, len, "kpkg ")) {
-        let arg = (u8*)((int)line + 5);
-        cmd_kpkg(arg, len - 5);
+        cmd_kpkg((u8*)((int)line + 5), len - 5);
         return true;
     }
-    if (buf_eq(line, len, "kpkg")) {
-        kpkg_list();
-        return true;
-    }
-    if (buf_eq(line, len, "k")) {
-        con_puts("usage: k run <file.k> | k lex <file.k>\n");
-        return true;
-    }
-    if (buf_starts_with(line, len, "uname")) {
-        cmd_uname();
-        return true;
-    }
+    if (buf_eq(line, len, "kpkg")) { kpkg_list(); return true; }
+    if (buf_eq(line, len, "k")) { con_puts("usage: k run <file.k> | k lex <file.k>\n"); return true; }
+    if (buf_starts_with(line, len, "uname")) { cmd_uname(); return true; }
     return false;
+}
+
+bool ksh_exec_prefix(u8* line, int len) {
+    assert(len >= 0);
+    if (buf_starts_with(line, len, "echo ")) {
+        con_put_buf((u8*)((int)line + 5), len - 5);
+        con_putc((u8)10);
+        return true;
+    }
+    if (buf_starts_with(line, len, "cat ")) { vfs_cat((u8*)((int)line + 4), len - 4); return true; }
+    if (buf_starts_with(line, len, "write ")) { cmd_write_file((u8*)((int)line + 6), len - 6); return true; }
+    if (buf_starts_with(line, len, "ked ")) { cmd_kvi((u8*)((int)line + 4), len - 4); return true; }
+    if (buf_eq(line, len, "ked")) { cmd_kvi((u8*)"untitled.k", 10); return true; }
+    if (buf_starts_with(line, len, "rm ")) { vfs_rm((u8*)((int)line + 3), len - 3); return true; }
+    if (buf_starts_with(line, len, "k ")) { cmd_k_tool((u8*)((int)line + 2), len - 2); return true; }
+    return ksh_exec_prefix_net(line, len);
 }
 
 bool ksh_exec_line(u8* line, int len) {
@@ -72,7 +54,10 @@ bool ksh_exec_line(u8* line, int len) {
     if (buf_eq(line, len, "elftest")) { cmd_elftest(); return false; }
     if (buf_eq(line, len, "lspci")) { cmd_lspci(); return false; }
     if (buf_eq(line, len, "ifconfig")) { cmd_ifconfig(); return false; }
-    if (buf_eq(line, len, "ping") || buf_starts_with(line, len, "ping ")) { cmd_ping(); return false; }
+    if (buf_eq(line, len, "dhcp")) { cmd_dhcp(); return false; }
+    if (buf_eq(line, len, "ping")) { cmd_ping_ip(line, 0); return false; }
+    if (buf_eq(line, len, "res")) { cmd_res(line, 0); return false; }
+    if (buf_eq(line, len, "scale")) { cmd_scale(line, 0); return false; }
     if (buf_eq(line, len, "mem")) { cmd_mem(); return false; }
     if (buf_eq(line, len, "uptime")) { cmd_uptime(); return false; }
     if (buf_eq(line, len, "cpuinfo")) { cmd_cpuinfo(); return false; }
@@ -118,7 +103,10 @@ void kmain() {
     vmm_init();
     arch_gdt_syscall_init();
     arch_irq_init();
-    let net_ok = vnet_init();
+    net_set_defaults();
+    if (vnet_init()) {
+        let got = net_dhcp_acquire();
+    }
     kfs_init();
     sys_load_identity();
     proc_init();

@@ -23,7 +23,10 @@ void cmd_help() {
     con_puts("  elftest       load & run ELF64 binary\n");
     con_puts("  lspci         list PCI devices\n");
     con_puts("  ifconfig      network interface status\n");
-    con_puts("  ping          ICMP ping gateway (10.0.2.2)\n");
+    con_puts("  dhcp          acquire IPv4 lease via DHCP\n");
+    con_puts("  ping [ip]     ICMP ping gateway or IP\n");
+    con_puts("  res [mode]    change display resolution\n");
+    con_puts("  scale <1|2|3> change framebuffer font scaling\n");
     con_puts("  mem           memory & paging status\n");
     con_puts("  uptime        pit ticks & tsc cycles\n");
     con_puts("  cpuinfo       cpuid, cr0, rsp\n");
