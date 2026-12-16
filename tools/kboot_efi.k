@@ -3,7 +3,7 @@ static u16 efi_fname[16];
 static u8 guid_li[16];
 static u8 guid_fs[16];
 static u8 guid_gop[16];
-static u8 mmap_buf[16384];
+static u8 mmap_buf[65536];
 
 void set_guid(u8* g, int d1, int d2, int d3, int b0, int b1, int b2, int b3, int b4, int b5, int b6, int b7) {
     g[0] = (u8)(d1 & 0xFF); g[1] = (u8)((d1 >> 8) & 0xFF);
@@ -132,12 +132,17 @@ int main(u64 image_handle, u64 st_ptr) {
     if (!efi_load_kernel(image_handle, bs, con_out)) {
         return 1;
     }
-    let map_sz = (u64)16384;
+    let map_sz = (u64)65536;
     let map_key = (u64)0;
     let desc_sz = (u64)0;
     let desc_ver = (u64)0;
     let r1 = call_fn(bs[7], (u64)&map_sz, (u64)mmap_buf, (u64)&map_key, (u64)&desc_sz, (u64)&desc_ver);
     let r2 = call_fn(bs[29], image_handle, map_key);
+    if (r2 != (u64)0) {
+        map_sz = (u64)65536;
+        r1 = call_fn(bs[7], (u64)&map_sz, (u64)mmap_buf, (u64)&map_key, (u64)&desc_sz, (u64)&desc_ver);
+        r2 = call_fn(bs[29], image_handle, map_key);
+    }
     assert(r1 >= (u64)0 && r2 >= (u64)0);
     // Jump directly into kcore's 64-bit Long Mode landing stub (0x1010CA)
     let rc = call_fn((u64)0x001010CA);

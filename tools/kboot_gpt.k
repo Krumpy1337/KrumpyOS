@@ -4,10 +4,11 @@ extern int k_rt_argv(int idx, u8* buf, int cap);
 extern int k_rt_read_file(u8* path, int plen, u8* dst, int cap);
 extern int k_rt_write_file(u8* path, int plen, u8* src, int len);
 
-const IMG_SECS = 8192;
-const IMG_BYTES = 4194304;
+const IMG_SECS = 73728;
+const IMG_BYTES = 37748736;
 const ESP_LBA = 2048;
-const ESP_SECS = 6111;
+const ESP_SECS = 71646;
+const FAT_SECS = 552;
 
 static u8* img;
 static u8* efi_bin;
@@ -96,7 +97,8 @@ void build_gpt() {
     // UTF-16LE "KCORE-EFI"
     put16(p0 + 56, 75); put16(p0 + 58, 67); put16(p0 + 60, 79); put16(p0 + 62, 82);
     put16(p0 + 64, 69); put16(p0 + 66, 45); put16(p0 + 68, 69); put16(p0 + 70, 70); put16(p0 + 72, 73);
-    copy_in(8159 * 512, (u8*)((int)img + p0), 16384);
+    let bkp_pe_lba = IMG_SECS - 33;
+    copy_in(bkp_pe_lba * 512, (u8*)((int)img + p0), 16384);
     let pe_crc = (int)crc32_buf(p0, 16384);
 
     // Primary GPT Header (LBA 1)
@@ -109,80 +111,97 @@ void build_gpt() {
     put64(h1 + 72, (u64)2); put32(h1 + 80, 128); put32(h1 + 84, 128); put32(h1 + 88, pe_crc);
     put32(h1 + 16, (int)crc32_buf(h1, 92));
 
-    // Backup GPT Header (LBA 8191)
+    // Backup GPT Header (LBA IMG_SECS - 1)
     let h2 = (IMG_SECS - 1) * 512;
     copy_in(h2, (u8*)((int)img + h1), 92);
     put32(h2 + 16, 0);
-    put64(h2 + 24, (u64)(IMG_SECS - 1)); put64(h2 + 32, (u64)1); put64(h2 + 72, (u64)8159);
+    put64(h2 + 24, (u64)(IMG_SECS - 1)); put64(h2 + 32, (u64)1); put64(h2 + 72, (u64)bkp_pe_lba);
     put32(h2 + 16, (int)crc32_buf(h2, 92));
 }
 
-void fat_set(int fat1_off, int clus, int val) {
-    put16(fat1_off + clus * 2, val);
-    put16(fat1_off + 24 * 512 + clus * 2, val);
+void fat32_set(int fat1_off, int clus, int val) {
+    put32(fat1_off + clus * 4, val);
+    put32(fat1_off + FAT_SECS * 512 + clus * 4, val);
 }
 
-void fat_chain(int fat1_off, int start, int count) {
+void fat32_chain(int fat1_off, int start, int count) {
     for (let i = 0; i < count; i += 1) {
-        if (i + 1 < count) { fat_set(fat1_off, start + i, start + i + 1); }
-        else { fat_set(fat1_off, start + i, 0xFFFF); }
+        if (i + 1 < count) { fat32_set(fat1_off, start + i, start + i + 1); }
+        else { fat32_set(fat1_off, start + i, 0x0FFFFFFF); }
     }
 }
 
 void dir_entry(int off, char* name11, int attr, int clus, int size) {
     put_str(off, name11, 11);
     img[off + 11] = (u8)attr;
-    put16(off + 26, clus);
+    put16(off + 20, (clus >> 16) & 0xFFFF);
+    put16(off + 26, clus & 0xFFFF);
     put32(off + 28, size);
 }
 
-void build_fat16(int elf_sz, int efi_sz) {
+void build_fat32(int elf_sz, int efi_sz) {
     let base = ESP_LBA * 512;
-    img[base] = (u8)0xEB; img[base + 1] = (u8)0x3C; img[base + 2] = (u8)0x90;
-    put_str(base + 3, "KCORE   ", 8);
+    // FAT32 BPB (Sector 0 of ESP)
+    img[base] = (u8)0xEB; img[base + 1] = (u8)0x58; img[base + 2] = (u8)0x90;
+    put_str(base + 3, "MSDOS5.0", 8);
     put16(base + 11, 512); img[base + 13] = (u8)1;
-    put16(base + 14, 1); img[base + 16] = (u8)2;
-    put16(base + 17, 512); put16(base + 19, ESP_SECS);
-    img[base + 21] = (u8)0xF8; put16(base + 22, 24);
+    put16(base + 14, 32); img[base + 16] = (u8)2;
+    put16(base + 17, 0); put16(base + 19, 0);
+    img[base + 21] = (u8)0xF8; put16(base + 22, 0);
     put16(base + 24, 32); put16(base + 26, 64);
-    put32(base + 28, ESP_LBA);
-    img[base + 36] = (u8)0x80; img[base + 38] = (u8)0x29;
-    put32(base + 39, 0x4B434F52);
-    put_str(base + 43, "KCORE-EFI  ", 11);
-    put_str(base + 54, "FAT16   ", 8);
+    put32(base + 28, ESP_LBA); put32(base + 32, ESP_SECS);
+    put32(base + 36, FAT_SECS); put16(base + 40, 0); put16(base + 42, 0);
+    put32(base + 44, 2); put16(base + 48, 1); put16(base + 50, 6);
+    img[base + 64] = (u8)0x80; img[base + 66] = (u8)0x29;
+    put32(base + 67, 0x4B434F52);
+    put_str(base + 71, "KCORE-EFI  ", 11);
+    put_str(base + 82, "FAT32   ", 8);
     img[base + 510] = (u8)0x55; img[base + 511] = (u8)0xAA;
 
-    let fat1 = base + 512;
-    let root = base + 49 * 512;
-    let data = base + 81 * 512;
-    fat_set(fat1, 0, 0xFFF8); fat_set(fat1, 1, 0xFFFF);
-    fat_set(fat1, 2, 0xFFFF); fat_set(fat1, 3, 0xFFFF);
+    // FSInfo sector (Sector 1 of ESP)
+    let fsi = base + 512;
+    put32(fsi, 0x41615252);
+    put32(fsi + 484, 0x61417272);
+    put32(fsi + 488, 0xFFFFFFFF);
+    put32(fsi + 492, 0xFFFFFFFF);
+    img[fsi + 510] = (u8)0x55; img[fsi + 511] = (u8)0xAA;
+
+    // Backup boot sector (Sector 6 of ESP)
+    copy_in(base + 6 * 512, (u8*)((int)img + base), 512);
+
+    let fat1 = base + 32 * 512;
+    let data = base + (32 + 2 * FAT_SECS) * 512;
+    fat32_set(fat1, 0, 0x0FFFFFF8);
+    fat32_set(fat1, 1, 0x0FFFFFFF);
+    fat32_set(fat1, 2, 0x0FFFFFFF);
+    fat32_set(fat1, 3, 0x0FFFFFFF);
+    fat32_set(fat1, 4, 0x0FFFFFFF);
 
     let elf_clus = (elf_sz + 511) / 512;
     let efi_clus = (efi_sz + 511) / 512;
-    let efi_start = 4 + elf_clus;
-    fat_chain(fat1, 4, elf_clus);
-    fat_chain(fat1, efi_start, efi_clus);
+    let efi_start = 5 + elf_clus;
+    fat32_chain(fat1, 5, elf_clus);
+    fat32_chain(fat1, efi_start, efi_clus);
 
-    // Root dir: volume label + EFI/ + KCORE.ELF
-    dir_entry(root, "KCORE-EFI  ", 0x08, 0, 0);
-    dir_entry(root + 32, "EFI        ", 0x10, 2, 0);
-    dir_entry(root + 64, "KCORE   ELF", 0x20, 4, elf_sz);
+    // Cluster 2 (Root dir \): volume label + EFI/ + KCORE.ELF
+    dir_entry(data, "KCORE-EFI  ", 0x08, 0, 0);
+    dir_entry(data + 32, "EFI        ", 0x10, 3, 0);
+    dir_entry(data + 64, "KCORE   ELF", 0x20, 5, elf_sz);
 
-    // Cluster 2 (\EFI): ., .., BOOT/
-    let c2 = data;
-    dir_entry(c2, ".          ", 0x10, 2, 0);
-    dir_entry(c2 + 32, "..         ", 0x10, 0, 0);
-    dir_entry(c2 + 64, "BOOT       ", 0x10, 3, 0);
-
-    // Cluster 3 (\EFI\BOOT): ., .., BOOTX64.EFI
+    // Cluster 3 (\EFI): ., .., BOOT/
     let c3 = data + 512;
     dir_entry(c3, ".          ", 0x10, 3, 0);
-    dir_entry(c3 + 32, "..         ", 0x10, 2, 0);
-    dir_entry(c3 + 64, "BOOTX64 EFI", 0x20, efi_start, efi_sz);
+    dir_entry(c3 + 32, "..         ", 0x10, 0, 0);
+    dir_entry(c3 + 64, "BOOT       ", 0x10, 4, 0);
+
+    // Cluster 4 (\EFI\BOOT): ., .., BOOTX64.EFI
+    let c4 = data + 1024;
+    dir_entry(c4, ".          ", 0x10, 4, 0);
+    dir_entry(c4 + 32, "..         ", 0x10, 3, 0);
+    dir_entry(c4 + 64, "BOOTX64 EFI", 0x20, efi_start, efi_sz);
 
     // File data
-    copy_in(data + 2 * 512, elf_bin, elf_sz);
+    copy_in(data + 3 * 512, elf_bin, elf_sz);
     copy_in(data + (efi_start - 2) * 512, efi_bin, efi_sz);
 }
 
@@ -206,11 +225,11 @@ int main() {
         return 1;
     }
     build_gpt();
-    build_fat16(elf_sz, efi_sz);
+    build_fat32(elf_sz, efi_sz);
     if (k_rt_write_file(p_out, l3, img, IMG_BYTES) < 0) {
         print("kboot_gpt: failed to write image\n");
         return 1;
     }
-    print("kboot_gpt: built 4 MiB GPT+FAT16 UEFI USB image\n");
+    print("kboot_gpt: built 36 MiB GPT+FAT32 UEFI USB image\n");
     return 0;
 }
