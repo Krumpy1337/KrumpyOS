@@ -1,0 +1,118 @@
+static u8 elf_demo_buf[512];
+
+u16 elf_rd_u16(u8* b, int off) {
+    return (u16)((int)b[off] | ((int)b[off + 1] << 8));
+}
+
+u32 elf_rd_u32(u8* b, int off) {
+    let v0 = (int)b[off] | ((int)b[off + 1] << 8);
+    let v1 = ((int)b[off + 2] << 16) | ((int)b[off + 3] << 24);
+    return (u32)(v0 | v1);
+}
+
+u64 elf_rd_u64(u8* b, int off) {
+    let lo = (u64)elf_rd_u32(b, off);
+    let hi = (u64)elf_rd_u32(b, off + 4);
+    return lo | (hi << (u64)32);
+}
+
+bool elf_validate(u8* img, int len) {
+    if (len < 64) { return false; }
+    if (img[0] != (u8)0x7F || img[1] != (u8)69 || img[2] != (u8)76 || img[3] != (u8)70) {
+        return false;
+    }
+    if (img[4] != (u8)2) { return false; }
+    if ((int)elf_rd_u16(img, 18) != 62) { return false; }
+    return true;
+}
+
+bool elf_map_segment(u8* img, u64 foff, u64 vaddr, u64 fsz, u64 msz) {
+    let start_va = vaddr & ((u64)0 - (u64)4096);
+    let end_va = (vaddr + msz + (u64)4095) & ((u64)0 - (u64)4096);
+    let cur = start_va;
+    let steps = 0;
+    while (steps < limit_elf_pages()) {
+        steps = steps + 1;
+        if (cur >= end_va) {
+            buf_copy((u8*)vaddr, (u8*)((int)img + (int)foff), (int)fsz);
+            return true;
+        }
+        let frame = pmm_alloc_frame();
+        if (frame == (u64)0) { return false; }
+        vmm_zero_page((u64*)frame);
+        if (!vmm_map_4k(cur, frame, (u64)PTE_WRITE)) { return false; }
+        cur = cur + (u64)4096;
+    }
+    k_warn_limit("elf_map_segment");
+    return false;
+}
+
+int elf_load_and_run(u8* name, int nlen, u8* img, int len) {
+    if (!elf_validate(img, len)) {
+        con_puts("exec: invalid ELF64 binary\n");
+        return -1;
+    }
+    let entry = elf_rd_u64(img, 24);
+    let phoff = (int)elf_rd_u64(img, 32);
+    let phentsz = (int)elf_rd_u16(img, 54);
+    let phnum = (int)elf_rd_u16(img, 56);
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_elf_phdrs()) {
+        steps = steps + 1;
+        if (i >= phnum) {
+            return proc_run_entry(name, nlen, entry);
+        }
+        let off = phoff + i * phentsz;
+        if ((int)elf_rd_u32(img, off) == 1) {
+            let foff = elf_rd_u64(img, off + 8);
+            let vaddr = elf_rd_u64(img, off + 16);
+            let fsz = elf_rd_u64(img, off + 32);
+            let msz = elf_rd_u64(img, off + 40);
+            if (!elf_map_segment(img, foff, vaddr, fsz, msz)) { return -1; }
+        }
+        i = i + 1;
+    }
+    k_warn_limit("elf_load");
+    return -1;
+}
+
+void elf_wr_u32(u8* b, int off, int v) {
+    b[off] = (u8)(v & 0xFF);
+    b[off + 1] = (u8)((v >> 8) & 0xFF);
+    b[off + 2] = (u8)((v >> 16) & 0xFF);
+    b[off + 3] = (u8)((v >> 24) & 0xFF);
+}
+
+void cmd_elftest() {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_vmm_entries()) {
+        steps = steps + 1;
+        if (i >= 512) {
+            // Minimal valid ELF64 at vaddr 0x50000000: `mov eax, 1337; ret`
+            elf_demo_buf[0] = (u8)0x7F; elf_demo_buf[1] = (u8)69;
+            elf_demo_buf[2] = (u8)76; elf_demo_buf[3] = (u8)70;
+            elf_demo_buf[4] = (u8)2; elf_demo_buf[5] = (u8)1; elf_demo_buf[6] = (u8)1;
+            elf_demo_buf[16] = (u8)2; elf_demo_buf[18] = (u8)62; elf_demo_buf[20] = (u8)1;
+            elf_wr_u32(elf_demo_buf, 24, 0x50000000);
+            elf_wr_u32(elf_demo_buf, 32, 64);
+            elf_demo_buf[52] = (u8)64; elf_demo_buf[54] = (u8)56; elf_demo_buf[56] = (u8)1;
+            elf_wr_u32(elf_demo_buf, 64, 1); elf_wr_u32(elf_demo_buf, 68, 5);
+            elf_wr_u32(elf_demo_buf, 72, 128); elf_wr_u32(elf_demo_buf, 80, 0x50000000);
+            elf_wr_u32(elf_demo_buf, 96, 6); elf_wr_u32(elf_demo_buf, 104, 6);
+            // x86-64 machine code at offset 128: B8 39 05 00 00 C3 (`mov eax, 1337; ret`)
+            elf_demo_buf[128] = (u8)0xB8; elf_demo_buf[129] = (u8)0x39;
+            elf_demo_buf[130] = (u8)0x05; elf_demo_buf[131] = (u8)0x00;
+            elf_demo_buf[132] = (u8)0x00; elf_demo_buf[133] = (u8)0xC3;
+            let rc = elf_load_and_run((u8*)"elftest", 7, elf_demo_buf, 256);
+            con_puts("elf64 exec ok: exit=");
+            con_put_u64((u64)rc);
+            con_putc((u8)10);
+            return;
+        }
+        elf_demo_buf[i] = (u8)0;
+        i = i + 1;
+    }
+    k_warn_limit("cmd_elftest");
+}

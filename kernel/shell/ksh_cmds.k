@@ -17,6 +17,8 @@ void cmd_help() {
     con_puts("  echo <text>   print text\n");
     con_puts("  clear         clear screen\n");
     con_puts("  kfetch        system info\n");
+    con_puts("  ps            list processes\n");
+    con_puts("  elftest       load & run ELF64 binary\n");
     con_puts("  mem           memory & paging status\n");
     con_puts("  uptime        pit ticks & tsc cycles\n");
     con_puts("  cpuinfo       cpuid, cr0, rsp\n");

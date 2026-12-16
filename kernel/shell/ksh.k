@@ -58,6 +58,8 @@ bool ksh_exec_line(u8* line, int len) {
     if (buf_eq(line, len, "ls")) { vfs_ls(); return false; }
     if (buf_eq(line, len, "clear")) { vga_clear(); return false; }
     if (buf_eq(line, len, "kfetch")) { cmd_kfetch(); return false; }
+    if (buf_eq(line, len, "ps")) { cmd_ps(); return false; }
+    if (buf_eq(line, len, "elftest")) { cmd_elftest(); return false; }
     if (buf_eq(line, len, "mem")) { cmd_mem(); return false; }
     if (buf_eq(line, len, "uptime")) { cmd_uptime(); return false; }
     if (buf_eq(line, len, "cpuinfo")) { cmd_cpuinfo(); return false; }
@@ -98,8 +100,10 @@ void kmain() {
     vga_clear();
     pmm_init();
     vmm_init();
+    arch_gdt_syscall_init();
     arch_irq_init();
     kfs_init();
+    proc_init();
     sti();
     ksh_banner();
     ksh_run();
