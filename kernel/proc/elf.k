@@ -40,7 +40,7 @@ bool elf_map_segment(u8* img, u64 foff, u64 vaddr, u64 fsz, u64 msz) {
         let frame = pmm_alloc_frame();
         if (frame == (u64)0) { return false; }
         vmm_zero_page((u64*)frame);
-        if (!vmm_map_4k(cur, frame, (u64)PTE_WRITE)) { return false; }
+        if (!vmm_map_4k(cur, frame, (u64)(PTE_WRITE | PTE_USER))) { return false; }
         cur = cur + (u64)4096;
     }
     k_warn_limit("elf_map_segment");
@@ -61,7 +61,7 @@ int elf_load_and_run(u8* name, int nlen, u8* img, int len) {
     while (steps < limit_elf_phdrs()) {
         steps = steps + 1;
         if (i >= phnum) {
-            return proc_run_entry(name, nlen, entry);
+            return proc_run_ring3(name, nlen, entry);
         }
         let off = phoff + i * phentsz;
         if ((int)elf_rd_u32(img, off) == 1) {
@@ -92,7 +92,7 @@ void cmd_exec_file(u8* path, int len) {
         con_putc((u8)10);
         return;
     }
-    let rc = elf_load_and_run(path, len, (u8*)((int)ramfs_data + id * 2048), ramfs_dlen[id]);
+    let rc = elf_load_and_run(path, len, ramfs_slot_ptr(id), ramfs_dlen[id]);
     con_puts("exec exit=");
     con_put_u64((u64)rc);
     con_putc((u8)10);
@@ -104,7 +104,10 @@ void cmd_elftest() {
     while (steps < limit_vmm_entries()) {
         steps = steps + 1;
         if (i >= 512) {
-            // Minimal valid ELF64 at vaddr 0x50000000: `mov eax, 1337; ret`
+            // Minimal valid Ring-3 ELF64 at vaddr 0x50000000:
+            // BF 39 05 00 00  mov edi, 1337
+            // B8 E7 00 00 00  mov eax, 231 (SYS_EXIT_GROUP)
+            // 0F 05           syscall
             elf_demo_buf[0] = (u8)0x7F; elf_demo_buf[1] = (u8)69;
             elf_demo_buf[2] = (u8)76; elf_demo_buf[3] = (u8)70;
             elf_demo_buf[4] = (u8)2; elf_demo_buf[5] = (u8)1; elf_demo_buf[6] = (u8)1;
@@ -114,13 +117,15 @@ void cmd_elftest() {
             elf_demo_buf[52] = (u8)64; elf_demo_buf[54] = (u8)56; elf_demo_buf[56] = (u8)1;
             elf_wr_u32(elf_demo_buf, 64, 1); elf_wr_u32(elf_demo_buf, 68, 5);
             elf_wr_u32(elf_demo_buf, 72, 128); elf_wr_u32(elf_demo_buf, 80, 0x50000000);
-            elf_wr_u32(elf_demo_buf, 96, 6); elf_wr_u32(elf_demo_buf, 104, 6);
-            // x86-64 machine code at offset 128: B8 39 05 00 00 C3 (`mov eax, 1337; ret`)
-            elf_demo_buf[128] = (u8)0xB8; elf_demo_buf[129] = (u8)0x39;
+            elf_wr_u32(elf_demo_buf, 96, 12); elf_wr_u32(elf_demo_buf, 104, 12);
+            elf_demo_buf[128] = (u8)0xBF; elf_demo_buf[129] = (u8)0x39;
             elf_demo_buf[130] = (u8)0x05; elf_demo_buf[131] = (u8)0x00;
-            elf_demo_buf[132] = (u8)0x00; elf_demo_buf[133] = (u8)0xC3;
+            elf_demo_buf[132] = (u8)0x00; elf_demo_buf[133] = (u8)0xB8;
+            elf_demo_buf[134] = (u8)0xE7; elf_demo_buf[135] = (u8)0x00;
+            elf_demo_buf[136] = (u8)0x00; elf_demo_buf[137] = (u8)0x00;
+            elf_demo_buf[138] = (u8)0x0F; elf_demo_buf[139] = (u8)0x05;
             let rc = elf_load_and_run((u8*)"elftest", 7, elf_demo_buf, 256);
-            con_puts("elf64 exec ok: exit=");
+            con_puts("ring3 elf64 exec ok: exit=");
             con_put_u64((u64)rc);
             con_putc((u8)10);
             return;

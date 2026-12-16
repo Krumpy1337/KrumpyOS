@@ -1,10 +1,11 @@
 static u8 tcp_dst_ip[4];
 static u8 tcp_dst_mac[6];
 static int tcp_sport;
+static int tcp_next_port;
 static int tcp_dport;
 static int tcp_seq;
 static int tcp_ack;
-static u8 http_buf[4096];
+static u8 http_buf[36864];
 static int http_len;
 
 int net_get_be32(u8* b, int off) {
@@ -67,7 +68,8 @@ bool tcp_send_seg(int flags, u8* payload, int plen) {
 bool tcp_connect(u8* ip, int port) {
     buf_copy(tcp_dst_ip, ip, 4);
     if (!net_route_mac(tcp_dst_ip, tcp_dst_mac)) { return false; }
-    tcp_sport = 49152 + ((int)pit_ticks & 0x3FFF);
+    tcp_next_port = tcp_next_port + 1;
+    tcp_sport = 49152 + ((tcp_next_port * 13 + (int)pit_ticks) & 0x3FFF);
     tcp_dport = port;
     tcp_seq = 0x100000;
     tcp_ack = 0;
@@ -101,7 +103,7 @@ bool http_handle_pkt() {
     let ip_tot = net_get_be16(net_rx, 16);
     let doff = (((int)net_rx[46] >> 4) & 15) * 4;
     let dlen = ip_tot - 20 - doff;
-    if (dlen > 0 && http_len + dlen < 4090) {
+    if (dlen > 0 && http_len + dlen < 36860) {
         buf_copy((u8*)((int)http_buf + http_len), (u8*)((int)net_rx + 34 + doff), dlen);
         http_len = http_len + dlen;
         tcp_ack = net_get_be32(net_rx, 38) + dlen;
@@ -115,7 +117,27 @@ bool http_handle_pkt() {
     return false;
 }
 
-int http_get(u8* host, int hlen, u8* path, int plen) {
+int http_body_offset(u8* buf, int len) {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_ramfs_bytes()) {
+        steps = steps + 1;
+        if (i + 3 >= len) { return -1; }
+        if (buf[i] == (u8)13 && buf[i + 1] == (u8)10 && buf[i + 2] == (u8)13 && buf[i + 3] == (u8)10) {
+            return i + 4;
+        }
+        i = i + 1;
+    }
+    k_warn_limit("http_body_off");
+    return -1;
+}
+
+bool http_status_ok(u8* buf, int len) {
+    if (len < 12) { return false; }
+    return buf[9] == (u8)50 && buf[10] == (u8)48 && buf[11] == (u8)48;
+}
+
+int http_get_port(u8* host, int hlen, int port, u8* path, int plen) {
     http_len = 0;
     if (!net_parse_ip(host, hlen, tcp_dst_ip)) {
         if (!net_dns_resolve(host, hlen, tcp_dst_ip)) {
@@ -123,7 +145,7 @@ int http_get(u8* host, int hlen, u8* path, int plen) {
             return -1;
         }
     }
-    if (!tcp_connect(tcp_dst_ip, 80)) {
+    if (!tcp_connect(tcp_dst_ip, port)) {
         con_puts("http: TCP connect failed\n");
         return -1;
     }
@@ -146,6 +168,10 @@ int http_get(u8* host, int hlen, u8* path, int plen) {
     }
     k_warn_limit("http_get");
     return http_len;
+}
+
+int http_get(u8* host, int hlen, u8* path, int plen) {
+    return http_get_port(host, hlen, 80, path, plen);
 }
 
 void cmd_curl(u8* host, int hlen) {

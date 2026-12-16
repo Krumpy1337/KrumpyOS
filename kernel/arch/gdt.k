@@ -10,6 +10,13 @@ packed struct GdtPtr {
 
 align(16) static u64 gdt_entries[7];
 align(16) static u8 tss_area[104];
+align(16) static u8 r3_sysc_stack[16384];
+align(16) static u8 r3_enter_code[64];
+align(16) static u8 r3_leave_code[64];
+align(16) static u8 r3_sysc_code[96];
+static u64 r3_k_rsp;
+static u64 r3_u_rsp;
+static u64 r3_s_rsp;
 static int gdt_ready;
 
 void gdt_set_tss(u64 base, u64 lim) {
@@ -22,21 +29,99 @@ void gdt_set_tss(u64 base, u64 lim) {
     gdt_entries[6] = (base >> (u64)32) & (u64)0xFFFFFFFF;
 }
 
-void syscall_stub_entry() {
-    let unused = syscall_dispatch(3, (u64)0, (u64)0, (u64)0);
+int tr_u8(u8* buf, int pos, int v) {
+    buf[pos] = (u8)(v & 0xFF);
+    return pos + 1;
+}
+
+int tr_u64(u8* buf, int pos, u64 v) {
+    let p = pos;
+    p = tr_u8(buf, p, (int)(v & (u64)0xFF));
+    p = tr_u8(buf, p, (int)((v >> (u64)8) & (u64)0xFF));
+    p = tr_u8(buf, p, (int)((v >> (u64)16) & (u64)0xFF));
+    p = tr_u8(buf, p, (int)((v >> (u64)24) & (u64)0xFF));
+    p = tr_u8(buf, p, (int)((v >> (u64)32) & (u64)0xFF));
+    p = tr_u8(buf, p, (int)((v >> (u64)40) & (u64)0xFF));
+    p = tr_u8(buf, p, (int)((v >> (u64)48) & (u64)0xFF));
+    return tr_u8(buf, p, (int)((v >> (u64)56) & (u64)0xFF));
+}
+
+void arch_build_r3_tramps() {
+    let p = 0;
+    p = tr_u8(r3_enter_code, p, 0x55);
+    p = tr_u8(r3_enter_code, p, 0x53);
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x54);
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x55);
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x56);
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x57);
+    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0xB8);
+    p = tr_u64(r3_enter_code, p, (u64)&r3_k_rsp);
+    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0x89); p = tr_u8(r3_enter_code, p, 0x20);
+    p = tr_u8(r3_enter_code, p, 0x6A); p = tr_u8(r3_enter_code, p, 0x1B);
+    p = tr_u8(r3_enter_code, p, 0x56);
+    p = tr_u8(r3_enter_code, p, 0x68); p = tr_u8(r3_enter_code, p, 0x02); p = tr_u8(r3_enter_code, p, 0x02);
+    p = tr_u8(r3_enter_code, p, 0x00); p = tr_u8(r3_enter_code, p, 0x00);
+    p = tr_u8(r3_enter_code, p, 0x6A); p = tr_u8(r3_enter_code, p, 0x23);
+    p = tr_u8(r3_enter_code, p, 0x57);
+    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0xCF);
+
+    let q = 0;
+    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0x89); q = tr_u8(r3_leave_code, q, 0xF8);
+    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0xBA);
+    q = tr_u64(r3_leave_code, q, (u64)&r3_k_rsp);
+    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0x8B); q = tr_u8(r3_leave_code, q, 0x22);
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5F);
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5E);
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5D);
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5C);
+    q = tr_u8(r3_leave_code, q, 0x5B);
+    q = tr_u8(r3_leave_code, q, 0x5D);
+    q = tr_u8(r3_leave_code, q, 0xC3);
+}
+
+void arch_build_sysc_tramp() {
+    let s = 0;
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);
+    s = tr_u64(r3_sysc_code, s, (u64)&r3_u_rsp);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0x22);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);
+    s = tr_u64(r3_sysc_code, s, (u64)&r3_s_rsp);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x8B); s = tr_u8(r3_sysc_code, s, 0x22);
+    s = tr_u8(r3_sysc_code, s, 0x51);
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x53);
+    s = tr_u8(r3_sysc_code, s, 0x57); s = tr_u8(r3_sysc_code, s, 0x56); s = tr_u8(r3_sysc_code, s, 0x52);
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x50);
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x51);
+    s = tr_u8(r3_sysc_code, s, 0x55);
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xD1);
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xF2);
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xFE);
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xC7);
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0xB8);
+    s = tr_u64(r3_sysc_code, s, (u64)syscall_dispatch);
+    s = tr_u8(r3_sysc_code, s, 0xFF); s = tr_u8(r3_sysc_code, s, 0xD0);
+    s = tr_u8(r3_sysc_code, s, 0x5D);
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x59);
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x58);
+    s = tr_u8(r3_sysc_code, s, 0x5A); s = tr_u8(r3_sysc_code, s, 0x5E); s = tr_u8(r3_sysc_code, s, 0x5F);
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x5B);
+    s = tr_u8(r3_sysc_code, s, 0x59);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);
+    s = tr_u64(r3_sysc_code, s, (u64)&r3_u_rsp);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x8B); s = tr_u8(r3_sysc_code, s, 0x22);
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x0F); s = tr_u8(r3_sysc_code, s, 0x07);
 }
 
 void arch_gdt_syscall_init() {
     assert(sizeof(struct GdtPtr) == 10);
-    // 0: null, 1: kcode64 (0x08), 2: kdata64 (0x10), 3: udata64 (0x18), 4: ucode64 (0x20)
     gdt_entries[0] = (u64)0;
     gdt_entries[1] = (u64)0x00AF9A000000FFFF;
     gdt_entries[2] = (u64)0x00AF92000000FFFF;
     gdt_entries[3] = (u64)0x00AFF2000000FFFF;
     gdt_entries[4] = (u64)0x00AFFA000000FFFF;
-    let rsp0 = read_rsp();
+    r3_s_rsp = (u64)r3_sysc_stack + (u64)16384;
     let tss_u64 = (u64*)((int)tss_area + 4);
-    tss_u64[0] = rsp0;
+    tss_u64[0] = (u64)r3_sysc_stack + (u64)8192;
     gdt_set_tss((u64)tss_area, (u64)103);
     struct GdtPtr gdtr;
     gdtr.limit = (u16)(7 * 8 - 1);
@@ -44,12 +129,13 @@ void arch_gdt_syscall_init() {
     lgdt(&gdtr);
     ltr((u16)0x28);
 
-    // Enable SYSCALL/SYSRET (EFER.SCE = bit 0) and configure STAR/LSTAR/FMASK
+    arch_build_r3_tramps();
+    arch_build_sysc_tramp();
+
     let efer = rdmsr((u32)MSR_EFER);
     wrmsr((u32)MSR_EFER, efer | (u64)1);
-    // STAR: bits 47:32 = kernel CS (0x08), bits 63:48 = user CS base (0x10)
     wrmsr((u32)MSR_STAR, ((u64)0x0010 << (u64)48) | ((u64)0x0008 << (u64)32));
-    wrmsr((u32)MSR_LSTAR, (u64)syscall_stub_entry);
+    wrmsr((u32)MSR_LSTAR, (u64)r3_sysc_code);
     wrmsr((u32)MSR_FMASK, (u64)0x200);
     gdt_ready = 1;
 }

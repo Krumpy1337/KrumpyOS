@@ -1,0 +1,4 @@
+hello    ELF64  hello world binary (/bin/hello) [8227 B]
+fib      ELF64  fibonacci(40) benchmark (/bin/fib) [8282 B]
+kfetch   ELF64  Ring-3 system info (/bin/kfetch) [8496 B]
+kcalc    ELF64  integer calculator (/bin/kcalc) [8409 B]

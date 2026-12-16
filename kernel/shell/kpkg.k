@@ -1,57 +1,164 @@
+static u8 kpkg_host[64];
+static int kpkg_hlen;
+static int kpkg_port;
+static u8 kpkg_path[64];
+
+void kpkg_parse_port(u8* spec, int start, int len) {
+    let p = 0;
+    let j = start;
+    let s2 = 0;
+    while (s2 < limit_swatch()) {
+        s2 = s2 + 1;
+        if (j >= len) {
+            if (p > 0) { kpkg_port = p; }
+            return;
+        }
+        let ch = (int)spec[j];
+        if (ch >= 48 && ch <= 57) { p = p * 10 + (ch - 48); }
+        j = j + 1;
+    }
+    k_warn_limit("kpkg_port");
+}
+
+void kpkg_parse_repo(u8* spec, int len) {
+    kpkg_port = 80;
+    let colon = -1;
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if (i >= len) {
+            let hlen = len;
+            if (colon >= 0) { hlen = colon; }
+            if (hlen > 63) { hlen = 63; }
+            buf_copy(kpkg_host, spec, hlen);
+            kpkg_hlen = hlen;
+            if (colon >= 0) { kpkg_parse_port(spec, colon + 1, len); }
+            return;
+        }
+        if (spec[i] == (u8)58) { colon = i; }
+        i = i + 1;
+    }
+    k_warn_limit("kpkg_parse_repo");
+}
+
+void kpkg_load_conf() {
+    if (kpkg_hlen > 0) { return; }
+    let id = ramfs_find((u8*)"/etc/kpkg.conf", 14);
+    if (id < 0 || ramfs_dlen[id] <= 0) { return; }
+    let clen = sys_trim_nl(ramfs_slot_ptr(id), ramfs_dlen[id]);
+    if (clen > 0) { kpkg_parse_repo(ramfs_slot_ptr(id), clen); }
+}
+
+void kpkg_save_file(u8* path, int plen, u8* data, int dlen) {
+    let id = ramfs_alloc_slot(path, plen);
+    if (id < 0) { con_puts("kpkg: filesystem full\n"); return; }
+    let n = dlen;
+    if (n > RAMFS_SLOT_BYTES) { n = RAMFS_SLOT_BYTES; }
+    buf_copy(ramfs_slot_ptr(id), data, n);
+    ramfs_dlen[id] = n;
+    kfs_sync_slot(id);
+    con_puts("kpkg: installed ");
+    con_put_buf(path, plen);
+    con_puts(" (");
+    con_put_u64((u64)n);
+    con_puts(" B)\n");
+}
+
+void kpkg_update() {
+    kpkg_load_conf();
+    if (kpkg_hlen == 0) {
+        con_puts("kpkg: no repo set (run: kpkg repo <ip[:port]>)\n");
+        return;
+    }
+    let n = http_get_port(kpkg_host, kpkg_hlen, kpkg_port, (u8*)"/index.txt", 10);
+    if (n <= 0 || !http_status_ok(http_buf, n)) {
+        con_puts("kpkg: failed to fetch /index.txt\n");
+        return;
+    }
+    let boff = http_body_offset(http_buf, n);
+    if (boff < 0) { con_puts("kpkg: bad HTTP response\n"); return; }
+    kpkg_save_file((u8*)"/etc/kpkg.idx", 13, (u8*)((int)http_buf + boff), n - boff);
+}
+
+bool kpkg_install_remote(u8* pkg, int plen) {
+    kpkg_load_conf();
+    if (kpkg_hlen == 0) { return false; }
+    buf_copy(kpkg_path, (u8*)"/pkgs/", 6);
+    let clen = plen;
+    if (clen > 50) { clen = 50; }
+    buf_copy((u8*)((int)kpkg_path + 6), pkg, clen);
+    let n = http_get_port(kpkg_host, kpkg_hlen, kpkg_port, kpkg_path, 6 + clen);
+    if (n <= 0 || !http_status_ok(http_buf, n)) { return false; }
+    let boff = http_body_offset(http_buf, n);
+    if (boff < 0) { return false; }
+    let body = (u8*)((int)http_buf + boff);
+    let blen = n - boff;
+    if (blen >= 4 && body[0] == (u8)0x7F && body[1] == (u8)69 && body[2] == (u8)76 && body[3] == (u8)70) {
+        buf_copy(kpkg_path, (u8*)"/bin/", 5);
+        buf_copy((u8*)((int)kpkg_path + 5), pkg, clen);
+        kpkg_save_file(kpkg_path, 5 + clen, body, blen);
+        return true;
+    }
+    buf_copy(kpkg_path, pkg, clen);
+    kpkg_save_file(kpkg_path, clen, body, blen);
+    return true;
+}
+
 void kpkg_list() {
-    con_puts("available packages:\n");
+    let idx = ramfs_find((u8*)"/etc/kpkg.idx", 13);
+    if (idx >= 0 && ramfs_dlen[idx] > 0) {
+        con_puts("remote repo index:\n");
+        con_put_buf_long(ramfs_slot_ptr(idx), ramfs_dlen[idx]);
+        con_putc((u8)10);
+    }
+    con_puts("built-in packages:\n");
     con_puts("  fib      fibonacci calculator (fib.k)\n");
     con_puts("  bench    loop benchmark (bench.k)\n");
     con_puts("  sysinfo  cpu & tsc report (sysinfo.k)\n");
 }
 
-void kpkg_install_one(char* fname, char* src) {
-    let nlen = cstr_len(fname);
-    let clen = cstr_len(src);
-    let id = ramfs_alloc_slot((u8*)fname, nlen);
-    if (id < 0) {
-        con_puts("kpkg: filesystem full\n");
+void kpkg_install_builtin(u8* pkg, int plen) {
+    if (buf_eq(pkg, plen, "fib")) {
+        let s = "int main() {\n    let a = 0; let b = 1;\n    for (let i = 0; i < 10; i += 1) { let t = a + b; a = b; b = t; }\n    print(\"fib(10) = \"); print_int(a); print(\"\\n\"); return a;\n}\n";
+        kpkg_save_file((u8*)"fib.k", 5, (u8*)s, cstr_len(s));
         return;
     }
-    buf_copy((u8*)((int)ramfs_data + id * 2048), (u8*)src, clen);
-    ramfs_dlen[id] = clen;
-    kfs_sync_slot(id);
-    con_puts("kpkg: installed ");
-    con_puts(fname);
-    con_puts(" (");
-    con_put_u64((u64)clen);
-    con_puts(" B)\n");
+    if (buf_eq(pkg, plen, "bench")) {
+        let s = "int main() {\n    let t0 = rdtsc(); let s = 0; let i = 0;\n    while (i < 1000) { s = s + i; i = i + 1; }\n    print(\"sum=\"); print_int(s); print(\" cycles=\"); print_int(rdtsc() - t0); print(\"\\n\"); return 0;\n}\n";
+        kpkg_save_file((u8*)"bench.k", 7, (u8*)s, cstr_len(s));
+        return;
+    }
+    if (buf_eq(pkg, plen, "sysinfo")) {
+        let s = "int main() {\n    print(\"cpuid=\"); print_int(cpuid_eax(0)); print(\" tsc=\"); print_int(rdtsc()); print(\"\\n\"); return 0;\n}\n";
+        kpkg_save_file((u8*)"sysinfo.k", 9, (u8*)s, cstr_len(s));
+        return;
+    }
+    con_puts("kpkg: package not found: ");
+    con_put_buf(pkg, plen);
+    con_putc((u8)10);
 }
 
 void cmd_kpkg(u8* args, int len) {
-    if (buf_eq(args, len, "list") || len == 0) {
-        kpkg_list();
+    if (buf_eq(args, len, "list") || len == 0) { kpkg_list(); return; }
+    if (buf_eq(args, len, "update")) { kpkg_update(); return; }
+    if (buf_starts_with(args, len, "repo ")) {
+        let spec = (u8*)((int)args + 5);
+        let slen = len - 5;
+        kpkg_parse_repo(spec, slen);
+        kpkg_save_file((u8*)"/etc/kpkg.conf", 14, spec, slen);
         return;
     }
     if (buf_starts_with(args, len, "install ")) {
         let pkg = (u8*)((int)args + 8);
         let plen = len - 8;
-        if (buf_eq(pkg, plen, "fib")) {
-            kpkg_install_one("fib.k", "int main() {\n    let a = 0;\n    let b = 1;\n    let i = 0;\n    while (i < 10) {\n        let t = a + b;\n        a = b;\n        b = t;\n        i = i + 1;\n    }\n    print(\"fib(10) = \");\n    print_int(a);\n    print(\"\\n\");\n    return a;\n}\n");
-            return;
-        }
-        if (buf_eq(pkg, plen, "bench")) {
-            kpkg_install_one("bench.k", "int main() {\n    let t0 = rdtsc();\n    let i = 0;\n    let s = 0;\n    while (i < 1000) {\n        s = s + i;\n        i = i + 1;\n    }\n    let dt = rdtsc() - t0;\n    print(\"sum=\");\n    print_int(s);\n    print(\" cycles=\");\n    print_int(dt);\n    print(\"\\n\");\n    return 0;\n}\n");
-            return;
-        }
-        if (buf_eq(pkg, plen, "sysinfo")) {
-            kpkg_install_one("sysinfo.k", "int main() {\n    print(\"cpuid=\");\n    print_int(cpuid_eax(0));\n    print(\" tsc=\");\n    print_int(rdtsc());\n    print(\"\\n\");\n    return 0;\n}\n");
-            return;
-        }
-        con_puts("kpkg: unknown package: ");
-        con_put_buf(pkg, plen);
-        con_putc((u8)10);
+        if (kpkg_install_remote(pkg, plen)) { return; }
+        kpkg_install_builtin(pkg, plen);
         return;
     }
     if (buf_starts_with(args, len, "remove ")) {
-        let pkg = (u8*)((int)args + 7);
-        vfs_rm(pkg, len - 7);
+        vfs_rm((u8*)((int)args + 7), len - 7);
         return;
     }
-    con_puts("usage: kpkg list | kpkg install <pkg> | kpkg remove <file>\n");
+    con_puts("usage: kpkg repo <ip[:port]> | update | list | install <pkg> | remove <file>\n");
 }

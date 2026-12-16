@@ -95,7 +95,7 @@ void kvi_render(u8* name, int nlen) {
 }
 
 void kvi_save() {
-    let dst = (u8*)((int)ramfs_data + kvi_slot * 2048);
+    let dst = ramfs_slot_ptr(kvi_slot);
     buf_copy(dst, kvi_buf, kvi_len);
     ramfs_dlen[kvi_slot] = kvi_len;
     kfs_sync_slot(kvi_slot);
@@ -151,7 +151,7 @@ void cmd_kvi(u8* name, int nlen) {
     if (existing >= 0) {
         kvi_slot = existing;
         kvi_len = ramfs_dlen[existing];
-        buf_copy(kvi_buf, (u8*)((int)ramfs_data + existing * 2048), kvi_len);
+        buf_copy(kvi_buf, ramfs_slot_ptr(existing), kvi_len);
     } else {
         kvi_slot = ramfs_alloc_slot(name, nlen);
         if (kvi_slot < 0) { con_puts("vi: filesystem full\n"); return; }

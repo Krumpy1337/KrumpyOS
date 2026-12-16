@@ -107,7 +107,7 @@ void cmd_write_file(u8* name, int nlen) {
     con_puts("writing ");
     con_put_buf(name, nlen);
     con_puts(" (enter '.' on a blank line to save)\n");
-    let dst = (u8*)((int)ramfs_data + id * 2048);
+    let dst = ramfs_slot_ptr(id);
     let total = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
@@ -147,7 +147,7 @@ void cmd_k_tool(u8* args, int len) {
             con_putc((u8)10);
             return;
         }
-        k_cmd_run((u8*)((int)ramfs_data + id * 2048), ramfs_dlen[id]);
+        k_cmd_run(ramfs_slot_ptr(id), ramfs_dlen[id]);
         return;
     }
     if (buf_starts_with(args, len, "lex ")) {
@@ -160,7 +160,7 @@ void cmd_k_tool(u8* args, int len) {
             con_putc((u8)10);
             return;
         }
-        k_cmd_lex((u8*)((int)ramfs_data + id * 2048), ramfs_dlen[id]);
+        k_cmd_lex(ramfs_slot_ptr(id), ramfs_dlen[id]);
         return;
     }
     con_puts("usage: k run <file.k> | k lex <file.k>\n");

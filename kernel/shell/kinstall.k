@@ -125,22 +125,22 @@ void sys_load_identity() {
     sys_set_default_id();
     let hid = ramfs_find((u8*)"/etc/hostname", 13);
     if (hid >= 0 && ramfs_dlen[hid] > 0) {
-        let l = sys_trim_nl((u8*)((int)ramfs_data + hid * 2048), ramfs_dlen[hid]);
+        let l = sys_trim_nl(ramfs_slot_ptr(hid), ramfs_dlen[hid]);
         if (l > 31) { l = 31; }
-        if (l > 0) { buf_copy(sys_host, (u8*)((int)ramfs_data + hid * 2048), l); sys_hlen = l; }
+        if (l > 0) { buf_copy(sys_host, ramfs_slot_ptr(hid), l); sys_hlen = l; }
     }
     let uid = ramfs_find((u8*)"/etc/user", 9);
     if (uid >= 0 && ramfs_dlen[uid] > 0) {
-        let l = sys_trim_nl((u8*)((int)ramfs_data + uid * 2048), ramfs_dlen[uid]);
+        let l = sys_trim_nl(ramfs_slot_ptr(uid), ramfs_dlen[uid]);
         if (l > 31) { l = 31; }
-        if (l > 0) { buf_copy(sys_user, (u8*)((int)ramfs_data + uid * 2048), l); sys_ulen = l; }
+        if (l > 0) { buf_copy(sys_user, ramfs_slot_ptr(uid), l); sys_ulen = l; }
     }
 }
 
 void ki_write_config(char* path, u8* val, int vlen) {
     let id = ramfs_alloc_slot((u8*)path, cstr_len(path));
     if (id < 0) { return; }
-    let dst = (u8*)((int)ramfs_data + id * 2048);
+    let dst = ramfs_slot_ptr(id);
     buf_copy(dst, val, vlen);
     dst[vlen] = (u8)10;
     ramfs_dlen[id] = vlen + 1;
@@ -167,9 +167,9 @@ void cmd_kinstall() {
     } else { buf_copy(sys_user, (u8*)"root", 4); sys_ulen = 4; }
     con_puts("writing kboot MBR + kcore kernel...\n");
     if (!ki_write_boot_kernel()) { con_puts("kinstall: boot write failed\n"); return; }
-    con_puts("formatting kfs at LBA 512...\n");
+    con_puts("formatting kfs2 at LBA 512...\n");
     kfs_zero_sec();
-    kfs_put_u32(0, KFS_MAGIC); kfs_put_u32(4, 1); kfs_put_u32(8, 16);
+    kfs_put_u32(0, KFS2_MAGIC); kfs_put_u32(4, 2); kfs_put_u32(8, RAMFS_MAX_FILES); kfs_put_u32(12, RAMFS_SLOT_BYTES);
     let ok = blk_write_sector(KFS_SUPER_LBA, kfs_sec);
     assert(ok);
     kfs_mounted = 1;
