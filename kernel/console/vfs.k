@@ -151,10 +151,12 @@ void vfs_init() {
     vfs_mkdir((u8*)"/home", 5);
     vfs_mkdir((u8*)"/src", 4);
     ramfs_seed_file("hello.k", "int main() {\n    print(\"hello from kcore\\n\");\n    return 0;\n}\n");
-    ramfs_seed_file("/etc/motd", "kcore 0.1.0 (x86_64)\n");
+    ramfs_seed_file("/etc/motd", "kcore 0.1.1 (x86_64)\n");
     ramfs_seed_file("/etc/hostname", "kcore\n");
-    ramfs_seed_file("/etc/version", "kcore 0.1.0 x86_64\n");
+    ramfs_seed_file("/etc/version", "kcore 0.1.1 x86_64\n");
     ramfs_seed_file("/etc/kpkg.conf", "10.0.0.73\n");
+    ramfs_seed_file("/bin/kwm", "kwm 0.1.1 NeXTSTEP Window Maker desktop\n");
+    ramfs_seed_file("/bin/kterm", "kterm 0.1.1 bash-style color terminal\n");
 }
 
 void vfs_ls() {

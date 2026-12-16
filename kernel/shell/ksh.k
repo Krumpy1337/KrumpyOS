@@ -207,9 +207,9 @@ void kmain() {
             let got = net_dhcp_acquire();
         }
     }
-    kboot_wait_banner();
+    let want_gui = kboot_wait_banner();
     vga_clear();
-    if (ksvc_is_enabled("kwm") && ramfs_find((u8*)"/bin/kwm", 8) >= 0) {
+    if ((want_gui != 0 || ksvc_is_enabled("kwm")) && ramfs_find((u8*)"/bin/kwm", 8) >= 0) {
         kwm_run(1280, 720);
     }
     ksh_banner();

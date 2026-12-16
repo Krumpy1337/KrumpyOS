@@ -4,6 +4,11 @@ const KEY_UP = 0x80;
 const KEY_DOWN = 0x81;
 const KEY_LEFT = 0x82;
 const KEY_RIGHT = 0x83;
+const KEY_HOME = 0x84;
+const KEY_END = 0x85;
+const KEY_PGUP = 0x86;
+const KEY_PGDN = 0x87;
+const KEY_DEL = 0x88;
 
 static int kbd_shift;
 static int kbd_ctrl;
@@ -205,6 +210,11 @@ u8 kbd_read_hw() {
         if (sc == 0x50) { return (u8)KEY_DOWN; }
         if (sc == 0x4B) { return (u8)KEY_LEFT; }
         if (sc == 0x4D) { return (u8)KEY_RIGHT; }
+        if (sc == 0x47) { return (u8)KEY_HOME; }
+        if (sc == 0x4F) { return (u8)KEY_END; }
+        if (sc == 0x49) { return (u8)KEY_PGUP; }
+        if (sc == 0x51) { return (u8)KEY_PGDN; }
+        if (sc == 0x53) { return (u8)KEY_DEL; }
         return (u8)0;
     }
     if (sc == 42 || sc == 54) { kbd_shift = 1; return (u8)0; }
@@ -215,8 +225,7 @@ u8 kbd_read_hw() {
     let ch = kbd_scancode_low(sc);
     if (ch == (u8)0) { return (u8)0; }
     if (kbd_ctrl != 0) {
-        if (ch == (u8)99) { return (u8)3; }
-        if (ch == (u8)108) { return (u8)12; }
+        if (ch >= (u8)97 && ch <= (u8)122) { return (u8)((int)ch - 96); }
         return (u8)0;
     }
     if (kbd_shift != 0) { return kbd_apply_shift(ch); }

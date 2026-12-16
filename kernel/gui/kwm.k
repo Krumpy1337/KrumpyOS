@@ -1,10 +1,12 @@
 static int kwm_wopen[2];
+static int kwm_wmin[2];
 static int kwm_wx[2];
 static int kwm_wy[2];
 static int kwm_ww[2];
 static int kwm_wh[2];
 static int kwm_focus;
 static int kwm_drag;
+static int kwm_resize;
 static int kwm_dox;
 static int kwm_doy;
 static int kwm_rmenu;
@@ -65,6 +67,13 @@ void kwm_draw_win_frame(int idx, char* title) {
     fb_back_rect(x + 7, y + 11, 8, 2, (u32)0x00111111);
     kwm_bevel(x + w - 18, y + 4, 14, 14, (u32)0x00C8C4C0);
     fb_back_text(x + w - 15, y + 7, "X", (u32)0x00111111, 1);
+    // NeXTSTEP bottom resize bar with side grips
+    fb_back_rect(x + 1, y + h - 9, w - 2, 8, (u32)0x00C8C4C0);
+    fb_back_rect(x + 1, y + h - 10, w - 2, 1, (u32)0x00666360);
+    fb_back_rect(x + 24, y + h - 9, 1, 8, (u32)0x00666360);
+    fb_back_rect(x + w - 25, y + h - 9, 1, 8, (u32)0x00666360);
+    fb_back_rect(x + w - 12, y + h - 5, 8, 1, (u32)0x00444444);
+    fb_back_rect(x + w - 8, y + h - 7, 4, 1, (u32)0x00444444);
 }
 
 void kwm_draw_info_win() {
@@ -160,18 +169,38 @@ void kwm_draw_rmenu() {
     k_warn_limit("kwm_draw_rmenu");
 }
 
+void kwm_draw_miniwindows() {
+    let my = fb_h - 68;
+    if (kwm_wopen[0] != 0 && kwm_wmin[0] != 0) {
+        kwm_bevel(12, my, 68, 44, (u32)0x00D8D4D0);
+        fb_back_rect(13, my + 1, 66, 12, (u32)0x00222222);
+        fb_back_text(18, my + 3, "kterm", (u32)0x00FFFFFF, 1);
+        fb_back_rect(22, my + 17, 48, 22, (u32)0x00141414);
+        fb_back_text(28, my + 24, ">_", (u32)0x005BCEFA, 1);
+    }
+    if (kwm_wopen[1] != 0 && kwm_wmin[1] != 0) {
+        kwm_bevel(88, my, 68, 44, (u32)0x00D8D4D0);
+        fb_back_rect(89, my + 1, 66, 12, (u32)0x00222222);
+        fb_back_text(98, my + 3, "Info", (u32)0x00FFFFFF, 1);
+        fb_back_rect(104, my + 17, 36, 22, (u32)0x00EAE6E2);
+        fb_back_outline(104, my + 17, 36, 22, (u32)0x00222222);
+        fb_back_text(118, my + 24, "K", (u32)0x00141414, 1);
+    }
+}
+
 void kwm_render() {
     fb_back_rect(0, 0, fb_w, fb_h, (u32)0x009FB6D1);
     kwm_bevel(12, 12, 92, 22, (u32)0x00D8D4D0);
     fb_back_text(20, 19, "Workspace", (u32)0x00141414, 1);
-    fb_back_text(14, fb_h - 20, "NeXTSTEP / kwm on kcore 0.1.1", (u32)0x00E6EEF8, 1);
+    fb_back_text(14, fb_h - 18, "NeXTSTEP / kwm on kcore 0.1.1", (u32)0x00E6EEF8, 1);
     kwm_draw_dock();
+    kwm_draw_miniwindows();
     let other = 1 - kwm_focus;
-    if (kwm_wopen[other] != 0) {
+    if (kwm_wopen[other] != 0 && kwm_wmin[other] == 0) {
         if (other == 0) { kwm_draw_win_frame(0, "kterm"); kterm_draw(kwm_wx[0], kwm_wy[0], kwm_ww[0], kwm_wh[0]); }
         else { kwm_draw_info_win(); }
     }
-    if (kwm_wopen[kwm_focus] != 0) {
+    if (kwm_wopen[kwm_focus] != 0 && kwm_wmin[kwm_focus] == 0) {
         if (kwm_focus == 0) { kwm_draw_win_frame(0, "kterm"); kterm_draw(kwm_wx[0], kwm_wy[0], kwm_ww[0], kwm_wh[0]); }
         else { kwm_draw_info_win(); }
     }
@@ -198,13 +227,14 @@ void kwm_click_rmenu(int mx, int my) {
     if (mx < x || mx >= x + 210 || my < y || my >= y + h) { return; }
     if (my < y + 22) { return; }
     let row = (my - (y + 22)) / 22;
-    if (row == 0) { kwm_wopen[0] = 1; kwm_focus = 0; return; }
-    if (row == 1) { kwm_wopen[1] = 1; kwm_focus = 1; return; }
+    if (row == 0) { kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_focus = 0; return; }
+    if (row == 1) { kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_focus = 1; return; }
     if (row == 2) { kwm_quit = 1; return; }
     let aidx = row - 3;
     if (aidx >= 0 && aidx < kwm_app_cnt) {
         let s = kwm_apps[aidx];
         kwm_wopen[0] = 1;
+        kwm_wmin[0] = 0;
         kwm_focus = 0;
         kterm_run_cmd(ramfs_name_ptr(s), ramfs_nlen[s]);
     }
@@ -213,8 +243,8 @@ void kwm_click_rmenu(int mx, int my) {
 void kwm_click_dock(int mx, int my) {
     let dx = fb_w - 66;
     if (mx < dx || mx >= dx + 54) { return; }
-    if (my >= 68 && my < 120) { kwm_wopen[0] = 1; kwm_focus = 0; return; }
-    if (my >= 128 && my < 180) { kwm_wopen[1] = 1; kwm_focus = 1; return; }
+    if (my >= 68 && my < 120) { kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_focus = 0; return; }
+    if (my >= 128 && my < 180) { kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_focus = 1; return; }
     if (my >= 188 && my < 240) {
         if (fb_w == 1920) { let ok = fb_set_mode(1280, 720, 1); assert(ok); }
         else { let ok = fb_set_mode(1920, 1080, 1); assert(ok); }
@@ -223,8 +253,31 @@ void kwm_click_dock(int mx, int my) {
     if (my >= 248 && my < 300) { kwm_quit = 1; }
 }
 
+bool kwm_click_miniwin(int mx, int my) {
+    let ty = fb_h - 68;
+    if (my < ty || my >= ty + 44) { return false; }
+    if (kwm_wopen[0] != 0 && kwm_wmin[0] != 0 && mx >= 12 && mx < 80) {
+        kwm_wmin[0] = 0; kwm_focus = 0; return true;
+    }
+    if (kwm_wopen[1] != 0 && kwm_wmin[1] != 0 && mx >= 88 && mx < 156) {
+        kwm_wmin[1] = 0; kwm_focus = 1; return true;
+    }
+    return false;
+}
+
+void kwm_click_kterm_scroll(int x, int y, int w, int h, int mx, int my) {
+    let vis_rows = (h - 70) / 12;
+    if (vis_rows < 3) { vis_rows = 3; }
+    let sy = y + 40;
+    let sh = h - 50;
+    if (my < sy + 16) { kterm_scroll_by(3, vis_rows); return; }
+    if (my >= sy + sh - 16) { kterm_scroll_by(-3, vis_rows); return; }
+    if (my < sy + sh / 2) { kterm_scroll_by(6, vis_rows); }
+    else { kterm_scroll_by(-6, vis_rows); }
+}
+
 bool kwm_try_win_click(int idx, int mx, int my) {
-    if (kwm_wopen[idx] == 0) { return false; }
+    if (kwm_wopen[idx] == 0 || kwm_wmin[idx] != 0) { return false; }
     let x = kwm_wx[idx];
     let y = kwm_wy[idx];
     let w = kwm_ww[idx];
@@ -232,14 +285,30 @@ bool kwm_try_win_click(int idx, int mx, int my) {
     if (mx < x || mx >= x + w || my < y || my >= y + h) { return false; }
     kwm_focus = idx;
     if (my < y + 22) {
+        if (mx < x + 22) { kwm_wmin[idx] = 1; return true; }
         if (mx >= x + w - 22) { kwm_wopen[idx] = 0; return true; }
         kwm_drag = idx;
         kwm_dox = mx - x;
         kwm_doy = my - y;
         return true;
     }
+    if (my >= y + h - 12) {
+        kwm_resize = idx;
+        kwm_dox = mx - w;
+        kwm_doy = my - h;
+        return true;
+    }
+    if (my < y + 40) {
+        if (mx < x + 44 && idx == 0) { kterm_clear(); return true; }
+        if (mx >= x + 44 && mx < x + 110) { kwm_wmin[idx] = 1; return true; }
+        return true;
+    }
+    if (idx == 0 && mx >= x + w - 18) {
+        kwm_click_kterm_scroll(x, y, w, h, mx, my);
+        return true;
+    }
     if (idx == 1 && my >= y + 186 && my < y + 208) {
-        if (mx >= x + 16 && mx < x + 148) { kwm_wopen[0] = 1; kwm_focus = 0; }
+        if (mx >= x + 16 && mx < x + 148) { kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_focus = 0; }
         if (mx >= x + 158 && mx < x + 270) { kwm_quit = 1; }
     }
     return true;
@@ -262,6 +331,7 @@ void kwm_handle_mouse() {
     if (lclick) {
         kwm_full_dirty = 1;
         if (kwm_rmenu != 0) { kwm_click_rmenu(mouse_x, mouse_y); return; }
+        if (kwm_click_miniwin(mouse_x, mouse_y)) { return; }
         if (mouse_x >= 12 && mouse_x < 104 && mouse_y >= 12 && mouse_y < 34) {
             kwm_scan_apps(); kwm_rmenu = 1; kwm_rmx = 12; kwm_rmy = 38; return;
         }
@@ -278,7 +348,18 @@ void kwm_handle_mouse() {
         if (kwm_wy[kwm_drag] < 6) { kwm_wy[kwm_drag] = 6; }
         kwm_full_dirty = 1;
     }
-    if (ldown == 0) { kwm_drag = -1; }
+    if (ldown != 0 && kwm_resize >= 0) {
+        let nw = mouse_x - kwm_dox;
+        let nh = mouse_y - kwm_doy;
+        if (nw < 340) { nw = 340; }
+        if (nh < 180) { nh = 180; }
+        if (kwm_wx[kwm_resize] + nw > fb_w - 72) { nw = fb_w - 72 - kwm_wx[kwm_resize]; }
+        if (kwm_wy[kwm_resize] + nh > fb_h - 24) { nh = fb_h - 24 - kwm_wy[kwm_resize]; }
+        kwm_ww[kwm_resize] = nw;
+        kwm_wh[kwm_resize] = nh;
+        kwm_full_dirty = 1;
+    }
+    if (ldown == 0) { kwm_drag = -1; kwm_resize = -1; }
 }
 
 void kwm_run(int w, int h) {
@@ -288,9 +369,9 @@ void kwm_run(int w, int h) {
     }
     kterm_init();
     kwm_scan_apps();
-    kwm_wopen[0] = 1; kwm_wx[0] = 56; kwm_wy[0] = 58; kwm_ww[0] = 504; kwm_wh[0] = 264;
-    kwm_wopen[1] = 1; kwm_wx[1] = 590; kwm_wy[1] = 58; kwm_ww[1] = 350; kwm_wh[1] = 224;
-    kwm_focus = 0; kwm_drag = -1; kwm_rmenu = 0; kwm_prev_btn = 0; kwm_quit = 0;
+    kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_wx[0] = 48; kwm_wy[0] = 54; kwm_ww[0] = 560; kwm_wh[0] = 320;
+    kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_wx[1] = 636; kwm_wy[1] = 54; kwm_ww[1] = 350; kwm_wh[1] = 236;
+    kwm_focus = 0; kwm_drag = -1; kwm_resize = -1; kwm_rmenu = 0; kwm_prev_btn = 0; kwm_quit = 0;
     kwm_full_dirty = 1;
     mouse_dirty = 0;
     let steps = 0;
