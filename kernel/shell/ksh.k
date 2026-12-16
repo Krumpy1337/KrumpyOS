@@ -1,0 +1,102 @@
+static u8 ksh_line[128];
+static u8 ksh_edit_line[128];
+
+bool ksh_exec_prefix(u8* line, int len) {
+    assert(len >= 0);
+    if (buf_starts_with(line, len, "echo ")) {
+        let arg = (u8*)((int)line + 5);
+        con_put_buf(arg, len - 5);
+        con_putc((u8)10);
+        return true;
+    }
+    if (buf_starts_with(line, len, "cat ")) {
+        let arg = (u8*)((int)line + 4);
+        vfs_cat(arg, len - 4);
+        return true;
+    }
+    if (buf_starts_with(line, len, "write ")) {
+        let arg = (u8*)((int)line + 6);
+        cmd_write_file(arg, len - 6);
+        return true;
+    }
+    if (buf_starts_with(line, len, "ked ")) {
+        let arg = (u8*)((int)line + 4);
+        cmd_kvi(arg, len - 4);
+        return true;
+    }
+    if (buf_eq(line, len, "ked")) {
+        cmd_kvi((u8*)"untitled.k", 10);
+        return true;
+    }
+    if (buf_starts_with(line, len, "rm ")) {
+        let arg = (u8*)((int)line + 3);
+        vfs_rm(arg, len - 3);
+        return true;
+    }
+    if (buf_starts_with(line, len, "k ")) {
+        let arg = (u8*)((int)line + 2);
+        cmd_k_tool(arg, len - 2);
+        return true;
+    }
+    if (buf_eq(line, len, "k")) {
+        con_puts("usage: k run <file.k> | k lex <file.k>\n");
+        return true;
+    }
+    if (buf_starts_with(line, len, "uname")) {
+        cmd_uname();
+        return true;
+    }
+    return false;
+}
+
+bool ksh_exec_line(u8* line, int len) {
+    if (len == 0) { return false; }
+    if (buf_eq(line, len, "help")) { cmd_help(); return false; }
+    if (buf_eq(line, len, "whoami")) { con_puts("root\n"); return false; }
+    if (buf_eq(line, len, "hostname")) { con_puts("kcore\n"); return false; }
+    if (buf_eq(line, len, "pwd")) { con_puts("/\n"); return false; }
+    if (buf_eq(line, len, "ls")) { vfs_ls(); return false; }
+    if (buf_eq(line, len, "clear")) { vga_clear(); return false; }
+    if (buf_eq(line, len, "kfetch")) { cmd_kfetch(); return false; }
+    if (buf_eq(line, len, "uptime")) { cmd_uptime(); return false; }
+    if (buf_eq(line, len, "cpuinfo")) { cmd_cpuinfo(); return false; }
+    if (buf_eq(line, len, "reboot")) { cmd_reboot(); return true; }
+    if (buf_eq(line, len, "poweroff") || buf_eq(line, len, "exit")) {
+        cmd_poweroff();
+        return true;
+    }
+    if (ksh_exec_prefix(line, len)) { return false; }
+    con_puts("ksh: command not found: ");
+    con_put_buf(line, len);
+    con_putc((u8)10);
+    return false;
+}
+
+void ksh_banner() {
+    con_puts("kcore 0.1.0 (x86_64)\n\n");
+}
+
+void ksh_run() {
+    let done = false;
+    let steps = 0;
+    while (steps < limit_shell_cmds()) {
+        steps = steps + 1;
+        if (done) {
+            return;
+        }
+        con_puts("root@kcore:/# ");
+        let len = ksh_read_line(ksh_line);
+        done = ksh_exec_line(ksh_line, len);
+    }
+    k_warn_limit("ksh_run");
+}
+
+void kmain() {
+    cli();
+    serial_init();
+    vga_clear();
+    vfs_init();
+    ksh_banner();
+    ksh_run();
+    cmd_poweroff();
+}

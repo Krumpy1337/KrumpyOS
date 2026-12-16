@@ -1,0 +1,34 @@
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$k = "$env:LOCALAPPDATA\Programs\K\bin\k.exe"
+$qemu = 'C:\Program Files\qemu\qemu-system-x86_64.exe'
+
+$srcs = @(
+    'kernel/limits.k',
+    'kernel/console/serial.k',
+    'kernel/console/vga.k',
+    'kernel/console/kbd.k',
+    'kernel/console/vfs.k',
+    'kernel/k/k_tok.k',
+    'kernel/k/k_eval.k',
+    'kernel/editor/ked.k',
+    'kernel/shell/ksh_util.k',
+    'kernel/shell/ksh_cmds.k',
+    'kernel/shell/kfetch.k',
+    'kernel/shell/ksh.k'
+)
+
+Push-Location $root
+try {
+    New-Item -ItemType Directory -Force -Path target | Out-Null
+    & $k lint @srcs
+    if ($LASTEXITCODE -ne 0) { throw 'k lint failed' }
+
+    & $k build @srcs -o target\kcore.elf x86_64-krumpyos
+    if ($LASTEXITCODE -ne 0) { throw 'k build failed' }
+    Write-Host "Built target\kcore.elf ($((Get-Item target\kcore.elf).Length) bytes)"
+
+    & $qemu -kernel target\kcore.elf -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+} finally {
+    Pop-Location
+}

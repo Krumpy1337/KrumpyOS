@@ -1,0 +1,16 @@
+int limit_serial_spin() { return 100000; }
+int limit_vga_cells() { return 2001; }
+int limit_str_len() { return 4096; }
+int limit_u64_digits() { return 21; }
+int limit_hex_nibbles() { return 17; }
+int limit_line_bytes() { return 128; }
+int limit_poll_spins() { return 2000000000; }
+int limit_shell_cmds() { return 1000000; }
+int limit_ramfs_files() { return 16; }
+int limit_ramfs_scan() { return 17; }
+int limit_ramfs_name() { return 32; }
+int limit_ramfs_bytes() { return 2048; }
+int limit_k_tokens() { return 512; }
+int limit_k_vars() { return 33; }
+int limit_k_steps() { return 100000; }
+int limit_swatch() { return 9; }
