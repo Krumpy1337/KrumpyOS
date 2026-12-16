@@ -5,8 +5,10 @@ const FB_BACKBUF_ADDR = 0x00800000;
 static u32* fb_ptr;
 static u64 fb_phys;
 static int fb_active;
+static int fb_is_gop;
 static int fb_w;
 static int fb_h;
+static int fb_pitch;
 static int fb_scale;
 static int fb_cols;
 static int fb_rows;
@@ -263,7 +265,45 @@ void fb_putc(u8 ch) {
     }
 }
 
+void fb_init_uefi_gop() {
+    fb_is_gop = 0;
+    let bi = (u64*)0x00009000;
+    if (bi[0] != (u64)0x4B424931) { return; }
+    let base = bi[1];
+    let w = (int)bi[2];
+    let h = (int)bi[3];
+    let pitch = (int)bi[4];
+    if (base == (u64)0 || w < 320 || h < 200) { return; }
+    if (w > 1920) { w = 1920; }
+    if (h > 1080) { h = 1080; }
+    if (pitch < w) { pitch = w; }
+    let pages2m = ((int)bi[5] + 2097151) / 2097152;
+    if (pages2m < 2) { pages2m = 2; }
+    if (pages2m > 8) { pages2m = 8; }
+    vmm_map_mmio_2m(base, pages2m);
+    fb_phys = base;
+    fb_ptr = (u32*)base;
+    fb_w = w;
+    fb_h = h;
+    fb_pitch = pitch;
+    fb_scale = 2;
+    fb_cols = w / 16;
+    fb_rows = h / 16;
+    fb_active = 1;
+    fb_is_gop = 1;
+    fb_clear();
+}
+
 bool fb_set_mode(int w, int h, int sc) {
+    if (fb_is_gop != 0) {
+        if (sc >= 1 && sc <= 3) {
+            fb_scale = sc;
+            fb_cols = fb_w / (8 * sc);
+            fb_rows = fb_h / (8 * sc);
+            fb_clear();
+        }
+        return true;
+    }
     if (w == 0) {
         vbe_write(4, 0);
         fb_active = 0;

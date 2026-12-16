@@ -14,6 +14,7 @@ align(16) static u8 r3_sysc_stack[16384];
 align(16) static u8 r3_enter_code[64];
 align(16) static u8 r3_leave_code[64];
 align(16) static u8 r3_sysc_code[96];
+align(16) static u8 gdt_reload_code[16];
 static u64 r3_k_rsp;
 static u64 r3_u_rsp;
 static u64 r3_s_rsp;
@@ -126,7 +127,19 @@ void arch_gdt_syscall_init() {
     struct GdtPtr gdtr;
     gdtr.limit = (u16)(7 * 8 - 1);
     gdtr.base = (u64)gdt_entries;
+    let p = 0;
+    p = tr_u8(gdt_reload_code, p, 0x66); p = tr_u8(gdt_reload_code, p, 0xB8);
+    p = tr_u8(gdt_reload_code, p, 0x10); p = tr_u8(gdt_reload_code, p, 0x00);
+    p = tr_u8(gdt_reload_code, p, 0x8E); p = tr_u8(gdt_reload_code, p, 0xD8);
+    p = tr_u8(gdt_reload_code, p, 0x8E); p = tr_u8(gdt_reload_code, p, 0xC0);
+    p = tr_u8(gdt_reload_code, p, 0x8E); p = tr_u8(gdt_reload_code, p, 0xD0);
+    p = tr_u8(gdt_reload_code, p, 0x58);
+    p = tr_u8(gdt_reload_code, p, 0x6A); p = tr_u8(gdt_reload_code, p, 0x08);
+    p = tr_u8(gdt_reload_code, p, 0x50);
+    p = tr_u8(gdt_reload_code, p, 0x48); p = tr_u8(gdt_reload_code, p, 0xCB);
     lgdt(&gdtr);
+    let gr = call_fn((u64)gdt_reload_code);
+    assert(gr >= (u64)0);
     ltr((u16)0x28);
 
     arch_build_r3_tramps();

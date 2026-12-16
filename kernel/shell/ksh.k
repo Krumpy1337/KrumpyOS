@@ -192,6 +192,7 @@ void kmain() {
     vga_clear();
     pmm_init();
     vmm_init();
+    fb_init_uefi_gop();
     arch_gdt_syscall_init();
     arch_irq_init();
     mouse_init();

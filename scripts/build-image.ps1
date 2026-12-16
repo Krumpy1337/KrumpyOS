@@ -59,6 +59,14 @@ try {
     & target\kboot.exe dist\kcore.elf dist\kcore-0.1.0-x86_64.iso
     if ($LASTEXITCODE -ne 0) { throw 'ISO generation failed' }
 
+    Write-Host '=== 4. Build pure-K UEFI BOOTX64.EFI + GPT/FAT16 USB image ==='
+    & $k build tools\kboot_efi.k -o dist\BOOTX64.EFI x86_64-uefi
+    if ($LASTEXITCODE -ne 0) { throw 'BOOTX64.EFI build failed' }
+    & $k build tools\kboot_gpt.k -o target\kboot_gpt.exe x86_64-windows
+    if ($LASTEXITCODE -ne 0) { throw 'kboot_gpt build failed' }
+    & target\kboot_gpt.exe dist\BOOTX64.EFI dist\kcore.elf dist\kcore-uefi-0.1.0-x86_64.img
+    if ($LASTEXITCODE -ne 0) { throw 'UEFI image generation failed' }
+
     $disk = Join-Path $root 'dist\kcore-disk.img'
     if (-not (Test-Path $disk)) {
         [System.IO.File]::WriteAllBytes($disk, (New-Object byte[] 4194304))
