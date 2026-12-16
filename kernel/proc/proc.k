@@ -12,6 +12,8 @@ enum SysNum {
     SYS_TICKS = 4,
     SYS_ALLOC_PAGE = 5,
     SYS_FREE_PAGE = 6,
+    SYS_READ_FILE = 7,
+    SYS_WRITE_FILE = 8,
 }
 
 static int proc_pid[16];
@@ -83,6 +85,21 @@ u64 syscall_dispatch(int num, u64 a1, u64 a2, u64 a3) {
     if (num == SYS_TICKS) { return pit_ticks; }
     if (num == SYS_ALLOC_PAGE) { return pmm_alloc_frame(); }
     if (num == SYS_FREE_PAGE) { pmm_free_frame(a1); return (u64)0; }
+    if (num == SYS_READ_FILE) {
+        let id = ramfs_find((u8*)a1, (int)a2);
+        if (id < 0) { return (u64)0 - (u64)1; }
+        buf_copy((u8*)a3, (u8*)((int)ramfs_data + id * 2048), ramfs_dlen[id]);
+        return (u64)ramfs_dlen[id];
+    }
+    if (num == SYS_WRITE_FILE) {
+        let id = ramfs_alloc_slot((u8*)a1, (int)a2);
+        if (id < 0) { return (u64)0 - (u64)1; }
+        let clen = cstr_len((char*)a3);
+        buf_copy((u8*)((int)ramfs_data + id * 2048), (u8*)a3, clen);
+        ramfs_dlen[id] = clen;
+        kfs_sync_slot(id);
+        return (u64)clen;
+    }
     return (u64)0 - (u64)1;
 }
 

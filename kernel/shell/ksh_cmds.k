@@ -8,6 +8,10 @@ void cmd_help() {
     con_puts("  hostname      system hostname\n");
     con_puts("  pwd           working directory\n");
     con_puts("  ls            list files\n");
+    con_puts("  mkdir <dir>   create directory\n");
+    con_puts("  cd <dir>      change directory\n");
+    con_puts("  exec <elf>    execute ELF64 from disk\n");
+    con_puts("  curl <host>   HTTP GET over TCP/DNS\n");
     con_puts("  cat <file>    print file\n");
     con_puts("  write <file>  write file (end with '.')\n");
     con_puts("  ked <file>    edit file\n");

@@ -21,6 +21,8 @@ $srcs = @(
     'kernel/fs/kfs.k',
     'kernel/net/net.k',
     'kernel/net/dhcp.k',
+    'kernel/net/dns.k',
+    'kernel/net/tcp_http.k',
     'kernel/proc/proc.k',
     'kernel/proc/elf.k',
     'kernel/k/k_tok.k',

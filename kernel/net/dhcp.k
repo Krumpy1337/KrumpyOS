@@ -64,6 +64,7 @@ void dhcp_parse_opts(int rx_len) {
             let olen = (int)net_rx[p + 1];
             if (opt == 1 && olen == 4) { buf_copy(net_mask, (u8*)((int)net_rx + p + 2), 4); }
             if (opt == 3 && olen >= 4) { buf_copy(net_gw, (u8*)((int)net_rx + p + 2), 4); }
+            if (opt == 6 && olen >= 4) { buf_copy(net_dns, (u8*)((int)net_rx + p + 2), 4); }
             if (opt == 54 && olen == 4) { buf_copy(dhcp_srv_ip, (u8*)((int)net_rx + p + 2), 4); }
             p = p + 2 + olen;
         }

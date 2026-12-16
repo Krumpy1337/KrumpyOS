@@ -3,6 +3,36 @@ static int ramfs_nlen[16];
 static u8 ramfs_data[32768];
 static int ramfs_dlen[16];
 static int ramfs_used[16];
+static int ramfs_isdir[16];
+static u8 vfs_cwd[64];
+static int vfs_cwd_len;
+
+void vfs_mkdir(u8* path, int len) {
+    let id = ramfs_alloc_slot(path, len);
+    if (id < 0) { con_puts("mkdir: filesystem full\n"); return; }
+    ramfs_isdir[id] = 1;
+    ramfs_dlen[id] = 0;
+    kfs_sync_slot(id);
+}
+
+void vfs_cd(u8* path, int len) {
+    if (len == 0 || buf_eq(path, len, "/") || buf_eq(path, len, "..")) {
+        vfs_cwd[0] = (u8)47;
+        vfs_cwd_len = 1;
+        return;
+    }
+    let id = ramfs_find(path, len);
+    if (id < 0 || ramfs_isdir[id] == 0) {
+        con_puts("cd: not a directory: ");
+        con_put_buf(path, len);
+        con_putc((u8)10);
+        return;
+    }
+    let clen = len;
+    if (clen > 63) { clen = 63; }
+    buf_copy(vfs_cwd, path, clen);
+    vfs_cwd_len = clen;
+}
 
 int ramfs_find(u8* name, int nlen) {
     assert(nlen >= 0);
@@ -66,6 +96,11 @@ void ramfs_seed_file(char* name, char* content) {
 }
 
 void vfs_init() {
+    vfs_cwd[0] = (u8)47;
+    vfs_cwd_len = 1;
+    vfs_mkdir((u8*)"/etc", 4);
+    vfs_mkdir((u8*)"/bin", 4);
+    vfs_mkdir((u8*)"/home", 5);
     ramfs_seed_file("hello.k", "int main() {\n    print(\"hello from kcore\\n\");\n    return 0;\n}\n");
     ramfs_seed_file("/etc/motd", "kcore 0.1.0 (x86_64)\n");
     ramfs_seed_file("/etc/hostname", "kcore\n");
@@ -84,9 +119,13 @@ void vfs_ls() {
         if (ramfs_used[i] != 0) {
             con_puts("  ");
             con_put_buf((u8*)((int)ramfs_names + i * 32), ramfs_nlen[i]);
-            con_puts(" (");
-            con_put_u64((u64)ramfs_dlen[i]);
-            con_puts(" B)\n");
+            if (ramfs_isdir[i] != 0) {
+                con_puts("/ (dir)\n");
+            } else {
+                con_puts(" (");
+                con_put_u64((u64)ramfs_dlen[i]);
+                con_puts(" B)\n");
+            }
         }
         i = i + 1;
     }

@@ -3,6 +3,7 @@ static u8 net_rx[1600];
 static u8 net_ip[4];
 static u8 net_mask[4];
 static u8 net_gw[4];
+static u8 net_dns[4];
 static u8 net_gw_mac[6];
 static int net_gw_known;
 static int net_has_dhcp;
@@ -11,6 +12,7 @@ void net_set_defaults() {
     net_ip[0] = (u8)10; net_ip[1] = (u8)0; net_ip[2] = (u8)2; net_ip[3] = (u8)15;
     net_mask[0] = (u8)255; net_mask[1] = (u8)255; net_mask[2] = (u8)255; net_mask[3] = (u8)0;
     net_gw[0] = (u8)10; net_gw[1] = (u8)0; net_gw[2] = (u8)2; net_gw[3] = (u8)2;
+    net_dns[0] = (u8)10; net_dns[1] = (u8)0; net_dns[2] = (u8)2; net_dns[3] = (u8)3;
     net_gw_known = 0;
     net_has_dhcp = 0;
 }
@@ -193,6 +195,7 @@ void cmd_ifconfig() {
             con_puts("\n  ip   : "); net_print_ip(net_ip);
             con_puts("\n  mask : "); net_print_ip(net_mask);
             con_puts("\n  gw   : "); net_print_ip(net_gw);
+            con_puts("\n  dns  : "); net_print_ip(net_dns);
             con_putc((u8)10);
             return;
         }
@@ -217,8 +220,10 @@ void cmd_ping_ip(u8* arg, int alen) {
     }
     if (alen > 0) {
         if (!net_parse_ip(arg, alen, ping_target)) {
-            con_puts("ping: invalid IPv4 address\n");
-            return;
+            if (!net_dns_resolve(arg, alen, ping_target)) {
+                con_puts("ping: DNS lookup failed\n");
+                return;
+            }
         }
     } else {
         buf_copy(ping_target, net_gw, 4);

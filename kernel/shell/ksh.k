@@ -2,6 +2,22 @@ static u8 ksh_line[128];
 static u8 ksh_edit_line[128];
 
 bool ksh_exec_prefix_net(u8* line, int len) {
+    if (buf_starts_with(line, len, "curl ")) {
+        cmd_curl((u8*)((int)line + 5), len - 5);
+        return true;
+    }
+    if (buf_starts_with(line, len, "mkdir ")) {
+        vfs_mkdir((u8*)((int)line + 6), len - 6);
+        return true;
+    }
+    if (buf_starts_with(line, len, "cd ")) {
+        vfs_cd((u8*)((int)line + 3), len - 3);
+        return true;
+    }
+    if (buf_starts_with(line, len, "exec ")) {
+        cmd_exec_file((u8*)((int)line + 5), len - 5);
+        return true;
+    }
     if (buf_starts_with(line, len, "ping ")) {
         cmd_ping_ip((u8*)((int)line + 5), len - 5);
         return true;
@@ -46,7 +62,11 @@ bool ksh_exec_line(u8* line, int len) {
     if (buf_eq(line, len, "whoami")) { con_put_buf(sys_user, sys_ulen); con_putc((u8)10); return false; }
     if (buf_eq(line, len, "hostname")) { con_put_buf(sys_host, sys_hlen); con_putc((u8)10); return false; }
     if (buf_eq(line, len, "kinstall")) { cmd_kinstall(); return false; }
-    if (buf_eq(line, len, "pwd")) { con_puts("/\n"); return false; }
+    if (buf_eq(line, len, "pwd")) {
+        if (vfs_cwd_len == 0) { con_puts("/\n"); }
+        else { con_put_buf(vfs_cwd, vfs_cwd_len); con_putc((u8)10); }
+        return false;
+    }
     if (buf_eq(line, len, "ls")) { vfs_ls(); return false; }
     if (buf_eq(line, len, "clear")) { vga_clear(); return false; }
     if (buf_eq(line, len, "kfetch")) { cmd_kfetch(); return false; }

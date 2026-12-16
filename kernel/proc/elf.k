@@ -84,6 +84,20 @@ void elf_wr_u32(u8* b, int off, int v) {
     b[off + 3] = (u8)((v >> 24) & 0xFF);
 }
 
+void cmd_exec_file(u8* path, int len) {
+    let id = ramfs_find(path, len);
+    if (id < 0) {
+        con_puts("exec: file not found: ");
+        con_put_buf(path, len);
+        con_putc((u8)10);
+        return;
+    }
+    let rc = elf_load_and_run(path, len, (u8*)((int)ramfs_data + id * 2048), ramfs_dlen[id]);
+    con_puts("exec exit=");
+    con_put_u64((u64)rc);
+    con_putc((u8)10);
+}
+
 void cmd_elftest() {
     let i = 0;
     let steps = 0;
