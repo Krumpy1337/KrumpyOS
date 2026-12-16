@@ -8,7 +8,12 @@ $srcs = @(
     'kernel/console/serial.k',
     'kernel/console/vga.k',
     'kernel/console/kbd.k',
+    'kernel/arch/idt.k',
+    'kernel/mm/pmm.k',
+    'kernel/mm/vmm.k',
+    'kernel/drivers/ata.k',
     'kernel/console/vfs.k',
+    'kernel/fs/kfs.k',
     'kernel/k/k_tok.k',
     'kernel/k/k_eval.k',
     'kernel/editor/ked.k',
@@ -21,6 +26,12 @@ $srcs = @(
 Push-Location $root
 try {
     New-Item -ItemType Directory -Force -Path target | Out-Null
+    $disk = 'target\disk.img'
+    if (-not (Test-Path $disk)) {
+        [System.IO.File]::WriteAllBytes((Join-Path $root $disk), (New-Object byte[] 1048576))
+        Write-Host "Created 1 MiB disk image: $disk"
+    }
+
     & $k lint @srcs
     if ($LASTEXITCODE -ne 0) { throw 'k lint failed' }
 
@@ -28,7 +39,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'k build failed' }
     Write-Host "Built target\kcore.elf ($((Get-Item target\kcore.elf).Length) bytes)"
 
-    & $qemu -kernel target\kcore.elf -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+    & $qemu -kernel target\kcore.elf -drive "file=$disk,format=raw,if=ide" -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
 } finally {
     Pop-Location
 }

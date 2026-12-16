@@ -14,3 +14,10 @@ int limit_k_tokens() { return 512; }
 int limit_k_vars() { return 33; }
 int limit_k_steps() { return 100000; }
 int limit_swatch() { return 9; }
+int limit_idt_entries() { return 257; }
+int limit_pmm_words() { return 129; }
+int limit_pmm_bits() { return 65; }
+int limit_vmm_entries() { return 513; }
+int limit_ata_spin() { return 1000000; }
+int limit_ata_words() { return 257; }
+int limit_kfs_secs() { return 5; }

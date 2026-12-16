@@ -171,7 +171,7 @@ void con_put_hex(u64 val) {
     k_warn_limit("con_put_hex");
 }
 
-u8 con_poll_kbd() {
+u8 kbd_read_hw() {
     if (((int)inb((u16)KBD_STAT) & 0x01) == 0) {
         return (u8)0;
     }
@@ -202,7 +202,7 @@ u8 con_getc() {
             }
             return b;
         }
-        let k = con_poll_kbd();
+        let k = kbd_ring_pop();
         if (k != (u8)0) {
             return k;
         }

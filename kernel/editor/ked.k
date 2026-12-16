@@ -98,6 +98,7 @@ void kvi_save() {
     let dst = (u8*)((int)ramfs_data + kvi_slot * 2048);
     buf_copy(dst, kvi_buf, kvi_len);
     ramfs_dlen[kvi_slot] = kvi_len;
+    kfs_sync_slot(kvi_slot);
 }
 
 bool kvi_handle_cmd(u8 ch) {

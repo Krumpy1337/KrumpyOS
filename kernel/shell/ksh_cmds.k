@@ -17,7 +17,8 @@ void cmd_help() {
     con_puts("  echo <text>   print text\n");
     con_puts("  clear         clear screen\n");
     con_puts("  kfetch        system info\n");
-    con_puts("  uptime        cpu cycle counter\n");
+    con_puts("  mem           memory & paging status\n");
+    con_puts("  uptime        pit ticks & tsc cycles\n");
     con_puts("  cpuinfo       cpuid, cr0, rsp\n");
     con_puts("  reboot        reset machine\n");
     con_puts("  poweroff      halt system\n");
@@ -38,9 +39,35 @@ void cmd_cpuinfo() {
 }
 
 void cmd_uptime() {
-    con_puts("tsc cycles: ");
+    con_puts("pit ticks  : ");
+    con_put_u64(pit_ticks);
+    con_puts(" (");
+    con_put_u64(pit_ticks / (u64)100);
+    con_puts(" s @ 100Hz)\ntsc cycles : ");
     con_put_u64(rdtsc());
     con_putc((u8)10);
+}
+
+void cmd_mem() {
+    con_puts("pmm total : 32768 KiB (8192 frames)\n");
+    con_puts("pmm used  : ");
+    con_put_u64((u64)(pmm_used_frames * 4));
+    con_puts(" KiB\npmm free  : ");
+    con_put_u64((u64)(pmm_free_frames() * 4));
+    con_puts(" KiB\nvmm cr3   : ");
+    con_put_hex(read_cr3());
+    con_putc((u8)10);
+    let f = pmm_alloc_frame();
+    assert(f != (u64)0);
+    let test_va = (u64)0x40000000;
+    assert(vmm_map_4k(test_va, f, (u64)PTE_WRITE));
+    let ptr = (volatile u64*)test_va;
+    ptr[0] = (u64)0xCAFEBABE12345678;
+    assert(ptr[0] == (u64)0xCAFEBABE12345678);
+    pmm_free_frame(f);
+    con_puts("vmm 4k map test: ok (0x40000000 -> ");
+    con_put_hex(f);
+    con_puts(")\n");
 }
 
 void cmd_clear() {
@@ -79,6 +106,7 @@ void cmd_write_file(u8* name, int nlen) {
         let llen = ksh_read_line(ksh_edit_line);
         if (llen == 1 && ksh_edit_line[0] == (u8)46) {
             ramfs_dlen[id] = total;
+            kfs_sync_slot(id);
             con_puts("saved ");
             con_put_buf(name, nlen);
             con_puts(" (");

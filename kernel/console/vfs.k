@@ -118,6 +118,7 @@ void vfs_rm(u8* path, int len) {
     }
     ramfs_used[id] = 0;
     ramfs_dlen[id] = 0;
+    kfs_sync_slot(id);
     con_puts("removed ");
     con_put_buf(path, len);
     con_putc((u8)10);
