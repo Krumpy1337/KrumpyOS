@@ -30,12 +30,7 @@ void vmm_build_stub() {
     p = tr_u8(vmm_code, p, 0xC3);
 }
 
-void vmmouse_init() {
-    vmmouse_active = 0;
-    vmm_build_stub();
-    let r0 = call_fn((u64)vmm_code, (u64)10, (u64)0, (u64)vmm_out);
-    assert(r0 >= (u64)0);
-    if ((int)vmm_out[1] != 0x564D5868) { return; }
+void vmmouse_enable_abs() {
     let r1 = call_fn((u64)vmm_code, (u64)41, (u64)0x45414552, (u64)vmm_out);
     let r2 = call_fn((u64)vmm_code, (u64)39, (u64)1, (u64)vmm_out);
     assert(r1 >= (u64)0 && r2 >= (u64)0);
@@ -45,11 +40,25 @@ void vmmouse_init() {
     vmmouse_active = 1;
 }
 
+void vmmouse_init() {
+    vmmouse_active = 0;
+    vmm_build_stub();
+    let r0 = call_fn((u64)vmm_code, (u64)10, (u64)0, (u64)vmm_out);
+    assert(r0 >= (u64)0);
+    if ((int)vmm_out[1] != 0x564D5868) { return; }
+    vmmouse_enable_abs();
+}
+
 bool vmmouse_read_one() {
     let r0 = call_fn((u64)vmm_code, (u64)40, (u64)0, (u64)vmm_out);
     assert(r0 >= (u64)0);
+    let hi = (int)((vmm_out[0] >> (u32)16) & (u32)0xFFFF);
     let avail = (int)vmm_out[0] & 0xFFFF;
-    if (avail < 4 || avail == 0xFFFF) { return false; }
+    if (hi == 0xFFFF || avail == 0xFFFF) {
+        vmmouse_enable_abs();
+        return false;
+    }
+    if (avail < 4) { return false; }
     let r1 = call_fn((u64)vmm_code, (u64)39, (u64)4, (u64)vmm_out);
     assert(r1 >= (u64)0);
     let st = (int)vmm_out[0];
@@ -61,6 +70,8 @@ bool vmmouse_read_one() {
     if (my < 480) { my = 720; }
     mouse_x = (ax * mx) / 65536;
     mouse_y = (ay * my) / 65536;
+    if (mouse_x >= mx - 9) { mouse_x = mx - 9; }
+    if (mouse_y >= my - 15) { mouse_y = my - 15; }
     let b = 0;
     if ((st & 0x20) != 0) { b = b | 1; }
     if ((st & 0x10) != 0) { b = b | 2; }
@@ -153,8 +164,8 @@ void mouse_init() {
 }
 
 void mouse_handle_byte(int b) {
-    if (vmmouse_seen != 0) {
-        vmmouse_poll();
+    if (vmmouse_active != 0) {
+        mouse_dirty = 1;
         return;
     }
     if (mouse_cycle == 0) {

@@ -17,13 +17,19 @@ static int fb_col;
 static int fb_row;
 
 void fb_back_row(u32* bb, int row_off, int w, u32 col) {
+    let pcol = fb_px(col);
+    let pair = ((u64)pcol << (u64)32) | (u64)pcol;
     let dx = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
         sx = sx + 1;
-        if (dx >= w) { return; }
-        bb[row_off + dx] = col;
-        dx = dx + 1;
+        if (dx + 1 >= w) {
+            if (dx < w) { bb[row_off + dx] = pcol; }
+            return;
+        }
+        let dst64 = (u64*)(&bb[row_off + dx]);
+        *dst64 = pair;
+        dx = dx + 2;
     }
     k_warn_limit("fb_back_row");
 }
@@ -122,11 +128,65 @@ void fb_present_row(u32* src, int soff, int doff) {
     let sx = 0;
     while (sx < limit_fb_dim()) {
         sx = sx + 1;
-        if (x >= fb_w) { return; }
-        fb_ptr[doff + x] = fb_px(src[soff + x]);
-        x = x + 1;
+        if (x + 1 >= fb_w) {
+            if (x < fb_w) { fb_ptr[doff + x] = src[soff + x]; }
+            return;
+        }
+        let s64 = (u64*)(&src[soff + x]);
+        let d64 = (u64*)(&fb_ptr[doff + x]);
+        *d64 = *s64;
+        x = x + 2;
     }
     k_warn_limit("fb_present_row");
+}
+
+void fb_present_rect_row(u32* src, int x0, int rw, int y) {
+    let soff = y * fb_w + x0;
+    let doff = y * fb_pitch + x0;
+    let dx = 0;
+    let sx = 0;
+    while (sx < limit_fb_dim()) {
+        sx = sx + 1;
+        if (dx >= rw) { return; }
+        fb_ptr[doff + dx] = src[soff + dx];
+        dx = dx + 1;
+    }
+    k_warn_limit("fb_prect_row");
+}
+
+void fb_present_rect(int x, int y, int w, int h) {
+    if (fb_active == 0 || w <= 0 || h <= 0) { return; }
+    let x0 = x;
+    let y0 = y;
+    let rw = w;
+    let rh = h;
+    if (x0 < 0) { rw = rw + x0; x0 = 0; }
+    if (y0 < 0) { rh = rh + y0; y0 = 0; }
+    if (x0 + rw > fb_w) { rw = fb_w - x0; }
+    if (y0 + rh > fb_h) { rh = fb_h - y0; }
+    if (rw <= 0 || rh <= 0) { return; }
+    let src = (u32*)FB_BACKBUF_ADDR;
+    let dy = 0;
+    let steps = 0;
+    while (steps < limit_fb_dim()) {
+        steps = steps + 1;
+        if (dy >= rh) { return; }
+        fb_present_rect_row(src, x0, rw, y0 + dy);
+        dy = dy + 1;
+    }
+    k_warn_limit("fb_present_rect");
+}
+
+void fb_front_cursor(int x, int y) {
+    if (fb_active == 0 || x < 0 || y < 0 || x + 8 >= fb_w || y + 14 >= fb_h) { return; }
+    fb_fill_rect(x, y, 2, 14, (u32)0x00000000);
+    fb_fill_rect(x + 2, y + 2, 2, 10, (u32)0x00000000);
+    fb_fill_rect(x + 4, y + 4, 2, 7, (u32)0x00000000);
+    fb_fill_rect(x + 6, y + 6, 2, 4, (u32)0x00000000);
+    fb_fill_rect(x + 1, y + 2, 1, 10, (u32)0x00FFFFFF);
+    fb_fill_rect(x + 2, y + 3, 2, 7, (u32)0x00FFFFFF);
+    fb_fill_rect(x + 4, y + 5, 2, 4, (u32)0x00FFFFFF);
+    fb_fill_rect(x + 6, y + 7, 1, 2, (u32)0x00FFFFFF);
 }
 
 void fb_present() {

@@ -12,6 +12,9 @@ static int kwm_rmx;
 static int kwm_rmy;
 static int kwm_prev_btn;
 static int kwm_quit;
+static int kwm_full_dirty;
+static int kwm_cur_x;
+static int kwm_cur_y;
 static int kwm_apps[8];
 static int kwm_app_cnt;
 
@@ -173,8 +176,18 @@ void kwm_render() {
         else { kwm_draw_info_win(); }
     }
     if (kwm_rmenu != 0) { kwm_draw_rmenu(); }
-    fb_back_cursor(mouse_x, mouse_y);
     fb_present();
+    kwm_cur_x = mouse_x;
+    kwm_cur_y = mouse_y;
+    fb_front_cursor(kwm_cur_x, kwm_cur_y);
+}
+
+void kwm_move_cursor() {
+    if (mouse_x == kwm_cur_x && mouse_y == kwm_cur_y) { return; }
+    fb_present_rect(kwm_cur_x, kwm_cur_y, 10, 16);
+    kwm_cur_x = mouse_x;
+    kwm_cur_y = mouse_y;
+    fb_front_cursor(kwm_cur_x, kwm_cur_y);
 }
 
 void kwm_click_rmenu(int mx, int my) {
@@ -243,11 +256,11 @@ void kwm_handle_mouse() {
         kwm_rmenu = 1;
         kwm_rmx = mouse_x;
         kwm_rmy = mouse_y;
-        mouse_dirty = 1;
+        kwm_full_dirty = 1;
         return;
     }
     if (lclick) {
-        mouse_dirty = 1;
+        kwm_full_dirty = 1;
         if (kwm_rmenu != 0) { kwm_click_rmenu(mouse_x, mouse_y); return; }
         if (mouse_x >= 12 && mouse_x < 104 && mouse_y >= 12 && mouse_y < 34) {
             kwm_scan_apps(); kwm_rmenu = 1; kwm_rmx = 12; kwm_rmy = 38; return;
@@ -263,7 +276,7 @@ void kwm_handle_mouse() {
         kwm_wx[kwm_drag] = mouse_x - kwm_dox;
         kwm_wy[kwm_drag] = mouse_y - kwm_doy;
         if (kwm_wy[kwm_drag] < 6) { kwm_wy[kwm_drag] = 6; }
-        mouse_dirty = 1;
+        kwm_full_dirty = 1;
     }
     if (ldown == 0) { kwm_drag = -1; }
 }
@@ -278,7 +291,8 @@ void kwm_run(int w, int h) {
     kwm_wopen[0] = 1; kwm_wx[0] = 56; kwm_wy[0] = 58; kwm_ww[0] = 504; kwm_wh[0] = 264;
     kwm_wopen[1] = 1; kwm_wx[1] = 590; kwm_wy[1] = 58; kwm_ww[1] = 350; kwm_wh[1] = 224;
     kwm_focus = 0; kwm_drag = -1; kwm_rmenu = 0; kwm_prev_btn = 0; kwm_quit = 0;
-    mouse_dirty = 1;
+    kwm_full_dirty = 1;
+    mouse_dirty = 0;
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
@@ -291,13 +305,17 @@ void kwm_run(int w, int h) {
         if (ch == (u8)27) { kwm_quit = 1; }
         if (ch != (u8)0 && ch != (u8)27 && kwm_wopen[0] != 0 && kwm_focus == 0) {
             kterm_key(ch);
-            mouse_dirty = 1;
+            kwm_full_dirty = 1;
         }
         vmmouse_poll();
         kwm_handle_mouse();
-        if (mouse_dirty != 0 && kwm_quit == 0) {
+        if (kwm_full_dirty != 0 && kwm_quit == 0) {
+            kwm_full_dirty = 0;
             mouse_dirty = 0;
             kwm_render();
+        } else if (mouse_dirty != 0 && kwm_quit == 0) {
+            mouse_dirty = 0;
+            kwm_move_cursor();
         }
         hlt();
     }
