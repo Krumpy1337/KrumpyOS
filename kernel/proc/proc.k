@@ -19,6 +19,7 @@ static int fd_slot[16];
 static int fd_pos[16];
 static int fd_writable[16];
 static u64 proc_mmap_next;
+static u64 proc_brk_cur;
 
 int proc_alloc_slot(u8* name, int nlen, u64 entry) {
     let i = 0;
@@ -63,6 +64,7 @@ void proc_init() {
     proc_next_pid = 0;
     proc_cur = 1;
     proc_mmap_next = (u64)0x60000000;
+    proc_brk_cur = (u64)0x68000000;
     proc_reset_fds();
     let i = 0;
     let steps = 0;
@@ -160,10 +162,40 @@ u64 sys_write_fd(int fd, u8* buf, int count) {
     return (u64)n;
 }
 
+u64 sys_lseek_fd(int fd, int off, int whence) {
+    if (fd < 3 || fd >= 16 || fd_slot[fd] < 0) { return (u64)0 - (u64)1; }
+    let slot = fd_slot[fd];
+    let np = off;
+    if (whence == 1) { np = fd_pos[fd] + off; }
+    if (whence == 2) { np = ramfs_dlen[slot] + off; }
+    if (np < 0) { np = 0; }
+    fd_pos[fd] = np;
+    return (u64)np;
+}
+
+u64 sys_brk_impl(u64 req) {
+    if (req == (u64)0 || req <= proc_brk_cur) { return proc_brk_cur; }
+    let cur_pg = (proc_brk_cur + (u64)4095) & ((u64)0 - (u64)4096);
+    let end_pg = (req + (u64)4095) & ((u64)0 - (u64)4096);
+    let steps = 0;
+    while (steps < limit_elf_pages()) {
+        steps = steps + 1;
+        if (cur_pg >= end_pg) { proc_brk_cur = req; return proc_brk_cur; }
+        let frame = pmm_alloc_frame();
+        if (frame == (u64)0) { return proc_brk_cur; }
+        vmm_zero_page((u64*)frame);
+        if (!vmm_map_4k(cur_pg, frame, (u64)(PTE_WRITE | PTE_USER))) { return proc_brk_cur; }
+        cur_pg = cur_pg + (u64)4096;
+    }
+    k_warn_limit("sys_brk");
+    return proc_brk_cur;
+}
+
 u64 syscall_dispatch(u64 num, u64 a1, u64 a2, u64 a3) {
     let n = (int)num;
     if (n == 0) { return sys_read_fd((int)a1, (u8*)a2, (int)a3); }
     if (n == 1) { return sys_write_fd((int)a1, (u8*)a2, (int)a3); }
+    if (n == 2) { return sys_openat_impl((u8*)a1, (int)a2); }
     if (n == 3) {
         let fd = (int)a1;
         if (fd >= 3 && fd < 16 && fd_slot[fd] >= 0) {
@@ -172,7 +204,9 @@ u64 syscall_dispatch(u64 num, u64 a1, u64 a2, u64 a3) {
         }
         return (u64)0;
     }
+    if (n == 8) { return sys_lseek_fd((int)a1, (int)a2, (int)a3); }
     if (n == 9) { return sys_mmap_impl(a2); }
+    if (n == 12) { return sys_brk_impl(a1); }
     if (n == 24) { pause(); return (u64)0; }
     if (n == 39) { return (u64)proc_pid[proc_cur]; }
     if (n == 100) { return pit_ticks; }

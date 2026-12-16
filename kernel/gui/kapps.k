@@ -1,5 +1,3 @@
-// Window Maker Desktop Apps: File Manager (kfm), Calculator (kcalc_gui), System Monitor (kmon), and Dockapp Widgets
-
 static int kfm_slots[32];
 static int kfm_cnt;
 static int kfm_sel;
@@ -318,5 +316,5 @@ void kmon_draw(int x, int y, int w, int h) {
     }
     fb_back_text(x + 14, y + 132, "OS    : kOS 0.2.0 (kcore x86_64)", (u32)0x00333333, 1);
     fb_back_text(x + 14, y + 148, "Timer : PIT 100Hz + hlt() idle", (u32)0x00333333, 1);
-    fb_back_text(x + 14, y + 164, "FS    : kfs2 (64 x 32 KiB)", (u32)0x00333333, 1);
+    fb_back_text(x + 14, y + 164, "FS    : kfs3 (32 GiB+ cluster FS)", (u32)0x00333333, 1);
 }

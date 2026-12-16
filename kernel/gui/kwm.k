@@ -573,6 +573,7 @@ void kwm_handle_mouse() {
 
 void kwm_init_windows() {
     kwm_ws = 0; kwm_bg_col = (u32)0x009FB6D1;
+    kwm_load_conf();
     kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_wmax[0] = 0; kwm_wws[0] = 0; kwm_wx[0] = 86; kwm_wy[0] = 48; kwm_ww[0] = 560; kwm_wh[0] = 320;
     kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_wmax[1] = 0; kwm_wws[1] = 0; kwm_wx[1] = 668; kwm_wy[1] = 48; kwm_ww[1] = 344; kwm_wh[1] = 232;
     kwm_wopen[2] = 0; kwm_wmin[2] = 0; kwm_wmax[2] = 0; kwm_wws[2] = 0; kwm_wx[2] = 140; kwm_wy[2] = 100; kwm_ww[2] = 420; kwm_wh[2] = 320;

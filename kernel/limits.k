@@ -6,8 +6,8 @@ int limit_hex_nibbles() { return 17; }
 int limit_line_bytes() { return 128; }
 int limit_poll_spins() { return 2000000000; }
 int limit_shell_cmds() { return 1000000; }
-int limit_ramfs_files() { return 64; }
-int limit_ramfs_scan() { return 65; }
+int limit_ramfs_files() { return 256; }
+int limit_ramfs_scan() { return 257; }
 int limit_ramfs_name() { return 48; }
 int limit_ramfs_bytes() { return 32769; }
 int limit_k_tokens() { return 512; }
@@ -21,6 +21,7 @@ int limit_vmm_entries() { return 513; }
 int limit_ata_spin() { return 1000000; }
 int limit_ata_words() { return 257; }
 int limit_kfs_secs() { return 65; }
+int limit_kfs_dirs() { return 33; }
 int limit_kfs_clusters() { return 8193; }
 int limit_procs() { return 17; }
 int limit_elf_phdrs() { return 17; }

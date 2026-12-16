@@ -80,7 +80,7 @@ void cmd_kfetch() {
         con_puts("ramfs - ");
     }
     con_put_u64((u64)kfetch_count_files());
-    con_puts(" / 64 files\n");
+    con_puts(" / 256 files\n");
     kfetch_swatch();
     con_putc((u8)10);
 }

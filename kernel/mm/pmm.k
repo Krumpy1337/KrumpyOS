@@ -37,8 +37,8 @@ void pmm_init() {
         if (i >= 4096) {
             return;
         }
-        if (i < 72) {
-            // Reserve first 72 * 64 = 4608 frames (18 MiB: kernel, kfs2, 10 MiB 1080p FB backbuffer)
+        if (i < 128) {
+            // reserve low 32 MiB for kernel, kfs3 buffers, and framebuffer
             pmm_bitmap[i] = (u64)0 - (u64)1;
             pmm_used_frames = pmm_used_frames + 64;
         } else {

@@ -52,7 +52,7 @@ $srcs = @(
 Push-Location $root
 try {
     New-Item -ItemType Directory -Force -Path dist | Out-Null
-    Write-Host '=== 1. NASA Power-of-10 Lint (22 modules) ==='
+    Write-Host "=== 1. Lint ($($srcs.Count) modules) ==="
     & $k lint @srcs
     if ($LASTEXITCODE -ne 0) { throw 'k lint failed' }
 

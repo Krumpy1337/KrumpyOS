@@ -156,7 +156,7 @@ void cmd_df() {
             if (free_kib < 0) { free_kib = 0; }
             con_puts("Filesystem  Files    Total        Used        Avail       Mount\n");
             con_puts("kfs3        ");
-            con_put_u64((u64)used_slots); con_puts("/64    ");
+            con_put_u64((u64)used_slots); con_puts("/256   ");
             con_put_u64((u64)(tot_kib / 1024)); con_puts(" MiB     ");
             con_put_u64((u64)used_kib); con_puts(" KiB     ");
             con_put_u64((u64)(free_kib / 1024)); con_puts(" MiB     /\n");

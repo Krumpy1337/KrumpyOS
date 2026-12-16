@@ -1,5 +1,3 @@
-// Pure-K Universal xHCI (USB 3.0) + USB HID Boot Keyboard Driver
-
 static u64 xhci_cap;
 static u64 xhci_op;
 static u64 xhci_rt;

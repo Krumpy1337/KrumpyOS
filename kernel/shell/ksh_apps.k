@@ -34,7 +34,7 @@ void cmd_htop() {
             con_puts("RAM  "); app_put_bar(used_mib, 1024, 20, 10);
             con_puts(" "); con_put_u64((u64)used_mib); con_puts(" / 1024 MiB\n");
             con_puts("DISK "); app_put_bar(files, RAMFS_MAX_FILES, 20, 13);
-            con_puts(" "); con_put_u64((u64)files); con_puts(" / 64 files (kfs2)\n");
+            con_puts(" "); con_put_u64((u64)files); con_puts(" / 256 files (kfs3)\n");
             con_puts("UP   "); con_put_u64(pit_ticks / (u64)100);
             con_puts("s  |  NET ");
             if (vnet_ready != 0) { net_print_ip(net_ip); }
@@ -115,7 +115,7 @@ void cmd_env() {
 
 void cmd_cal() {
     vga_set_color(11, 0);
-    con_puts("    kcore 0.1.1 clock\n");
+    con_puts("    kOS 0.2.0 clock\n");
     vga_set_color(13, 0);
     con_puts("Su Mo Tu We Th Fr Sa\n");
     vga_set_color(15, 0);

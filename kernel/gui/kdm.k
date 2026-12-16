@@ -1,5 +1,3 @@
-// kdm (SDDM-style Graphical Login Manager), Live ISO GUI Installer, and Settings App
-
 static u32 kwm_bg_col;
 static u8 kdm_user[32];
 static int kdm_ulen;
@@ -290,6 +288,41 @@ void kset_draw(int x, int y, int w, int h) {
     kset_draw_input(x, y);
 }
 
+void kwm_save_conf() {
+    let id = ramfs_alloc_slot((u8*)"/etc/kwm.conf", 13);
+    if (id < 0) { return; }
+    let p = ramfs_slot_ptr(id);
+    let ti = 0;
+    if (kwm_bg_col == (u32)0x003B4A5E) { ti = 1; }
+    if (kwm_bg_col == (u32)0x0052655A) { ti = 2; }
+    if (kwm_bg_col == (u32)0x00242230) { ti = 3; }
+    let spd = mouse_speed;
+    if (spd < 1 || spd > 4) { spd = 2; }
+    let tap = 0;
+    if (mouse_tap_en != 0) { tap = 1; }
+    p[0] = (u8)(48 + ti);
+    p[1] = (u8)(48 + spd);
+    p[2] = (u8)(48 + tap);
+    p[3] = (u8)10;
+    ramfs_dlen[id] = 4;
+    kfs_sync_slot(id);
+}
+
+void kwm_load_conf() {
+    let id = ramfs_find((u8*)"/etc/kwm.conf", 13);
+    if (id < 0 || ramfs_dlen[id] < 3) { return; }
+    let p = ramfs_slot_ptr(id);
+    let ti = (int)p[0] - 48;
+    if (ti == 0) { kwm_bg_col = (u32)0x009FB6D1; }
+    if (ti == 1) { kwm_bg_col = (u32)0x003B4A5E; }
+    if (ti == 2) { kwm_bg_col = (u32)0x0052655A; }
+    if (ti == 3) { kwm_bg_col = (u32)0x00242230; }
+    let spd = (int)p[1] - 48;
+    if (spd >= 1 && spd <= 4) { mouse_speed = spd; }
+    let tap = (int)p[2] - 48;
+    if (tap == 0 || tap == 1) { mouse_tap_en = tap; }
+}
+
 void kset_click(int x, int y, int mx, int my) {
     if (my >= y + 64 && my < y + 86) {
         if (mx >= x + 14 && mx < x + 106) { let ok = fb_set_mode(1024, 768, 1); assert(ok); return; }
@@ -297,20 +330,21 @@ void kset_click(int x, int y, int mx, int my) {
         if (mx >= x + 214 && mx < x + 314) { let ok = fb_set_mode(1920, 1080, 1); assert(ok); return; }
     }
     if (my >= y + 118 && my < y + 140) {
-        if (mx >= x + 14 && mx < x + 90) { kwm_bg_col = (u32)0x009FB6D1; return; }
-        if (mx >= x + 98 && mx < x + 174) { kwm_bg_col = (u32)0x003B4A5E; return; }
-        if (mx >= x + 182 && mx < x + 258) { kwm_bg_col = (u32)0x0052655A; return; }
-        if (mx >= x + 266 && mx < x + 342) { kwm_bg_col = (u32)0x00242230; return; }
+        if (mx >= x + 14 && mx < x + 90) { kwm_bg_col = (u32)0x009FB6D1; kwm_save_conf(); return; }
+        if (mx >= x + 98 && mx < x + 174) { kwm_bg_col = (u32)0x003B4A5E; kwm_save_conf(); return; }
+        if (mx >= x + 182 && mx < x + 258) { kwm_bg_col = (u32)0x0052655A; kwm_save_conf(); return; }
+        if (mx >= x + 266 && mx < x + 342) { kwm_bg_col = (u32)0x00242230; kwm_save_conf(); return; }
     }
     if (my >= y + 172 && my < y + 194) {
-        if (mx >= x + 14 && mx < x + 78) { mouse_speed = 1; return; }
-        if (mx >= x + 86 && mx < x + 150) { mouse_speed = 2; return; }
-        if (mx >= x + 158 && mx < x + 222) { mouse_speed = 3; return; }
-        if (mx >= x + 230 && mx < x + 294) { mouse_speed = 4; return; }
+        if (mx >= x + 14 && mx < x + 78) { mouse_speed = 1; kwm_save_conf(); return; }
+        if (mx >= x + 86 && mx < x + 150) { mouse_speed = 2; kwm_save_conf(); return; }
+        if (mx >= x + 158 && mx < x + 222) { mouse_speed = 3; kwm_save_conf(); return; }
+        if (mx >= x + 230 && mx < x + 294) { mouse_speed = 4; kwm_save_conf(); return; }
     }
     if (my >= y + 224 && my < y + 246 && mx >= x + 14 && mx < x + 186) {
         mouse_tap_en = 1 - mouse_tap_en;
         mouse_tap_active = 0;
+        kwm_save_conf();
         return;
     }
     if (my >= y + 276 && my < y + 298 && mx >= x + 14 && mx < x + 142) {

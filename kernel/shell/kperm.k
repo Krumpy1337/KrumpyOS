@@ -1,5 +1,3 @@
-// kOS Multi-User Authentication, sudo, and chmod File Permissions
-
 static int sys_uid;
 static u8 sys_root_pw[32];
 static int sys_root_pwlen;

@@ -1,11 +1,8 @@
-// kfs3: 32 GiB+ Cluster-Based Filesystem (4 KiB clusters, 32-bit FAT, native Unix modes)
-
 const KFS3_MAGIC = 0x3353464B;
-const KFS2_MAGIC = 0x3253464B;
 const KFS_SUPER_LBA = 1024;
 const KFS3_DIR_LBA = 1032;
-const KFS3_DIR_SECS = 8;
-const KFS3_FAT_LBA = 1048;
+const KFS3_DIR_SECS = 32;
+const KFS3_FAT_LBA = 1072;
 const KFS3_CL_SECS = 8;
 const KFS3_CL_BYTES = 4096;
 const KFS3_EOF = 0x0FFFFFFF;
@@ -20,7 +17,10 @@ static int kfs3_data_lba;
 static int kfs3_next_free;
 static int kfs3_used_cl;
 static int kfs3_fat_zeroed;
-static int kfs3_slot_cl[64];
+static int kfs3_slot_cl[256];
+static int kfs3_fd_used[16];
+static int kfs3_fd_slot[16];
+static int kfs3_fd_pos[16];
 
 void kfs_zero_buf(u8* buf) {
     let i = 0;
@@ -313,7 +313,7 @@ void kfs_sync_all() {
 void kfs_load_dirs() {
     let d = 0;
     let steps = 0;
-    while (steps < limit_swatch()) {
+    while (steps < limit_kfs_dirs()) {
         steps = steps + 1;
         if (d >= KFS3_DIR_SECS) { return; }
         kfs_read_dir_sec(d, d * 8);
@@ -377,7 +377,7 @@ void kfs_init() {
         return;
     }
     kfs_mounted = 1;
-    if (blk_read_sector(KFS_SUPER_LBA, kfs_sec) && kfs_get_u32(0) == KFS3_MAGIC) {
+    if (blk_read_sector(KFS_SUPER_LBA, kfs_sec) && kfs_get_u32(0) == KFS3_MAGIC && kfs_get_u32(20) == KFS3_DIR_SECS) {
         kfs3_total_cl = kfs_get_u32(12);
         kfs3_fat_secs = kfs_get_u32(28);
         kfs3_data_lba = kfs_get_u32(32);
@@ -390,4 +390,94 @@ void kfs_init() {
     kfs3_format();
     vfs_init();
     kfs_sync_all();
+}
+
+int kfs3_open(u8* path, int plen, int flags) {
+    let id = vfs_find_rel(path, plen);
+    if (id < 0 && (flags & 64) != 0) {
+        let rlen = vfs_resolve_path(path, plen, vfs_tmp_path);
+        id = ramfs_alloc_slot(vfs_tmp_path, rlen);
+    }
+    if (id < 0) { return -1; }
+    if ((flags & 512) != 0) { ramfs_dlen[id] = 0; kfs_sync_slot(id); }
+    let fd = 3;
+    let steps = 0;
+    while (steps < limit_procs()) {
+        steps = steps + 1;
+        if (fd >= 16) { return -1; }
+        if (kfs3_fd_used[fd] == 0) {
+            kfs3_fd_used[fd] = 1;
+            kfs3_fd_slot[fd] = id;
+            kfs3_fd_pos[fd] = 0;
+            return fd;
+        }
+        fd = fd + 1;
+    }
+    k_warn_limit("kfs3_open");
+    return -1;
+}
+
+void kfs3_read_at_pos(int start_cl, int pos, u8* dst, int n) {
+    let cl = start_cl;
+    let skip = pos / KFS3_CL_BYTES;
+    let s = 0;
+    let st = 0;
+    while (st < limit_kfs_clusters()) {
+        st = st + 1;
+        if (s >= skip || cl < 2 || cl >= KFS3_EOF) {
+            kfs3_read_chain(cl, dst, n);
+            return;
+        }
+        cl = kfs3_fat_get(cl);
+        s = s + 1;
+    }
+    k_warn_limit("kfs3_rd_sk");
+}
+
+int kfs3_read(int fd, u8* dst, int count) {
+    if (fd < 3 || fd >= 16 || kfs3_fd_used[fd] == 0 || count <= 0) { return -1; }
+    let id = kfs3_fd_slot[fd];
+    let pos = kfs3_fd_pos[fd];
+    let avail = ramfs_dlen[id] - pos;
+    if (avail <= 0) { return 0; }
+    let n = count;
+    if (n > avail) { n = avail; }
+    if (pos + n <= RAMFS_SLOT_BYTES) {
+        buf_copy(dst, (u8*)((int)ramfs_slot_ptr(id) + pos), n);
+    } else if (kfs_mounted != 0 && kfs3_slot_cl[id] >= 2) {
+        kfs3_read_at_pos(kfs3_slot_cl[id], pos, dst, n);
+    }
+    kfs3_fd_pos[fd] = pos + n;
+    return n;
+}
+
+int kfs3_write(int fd, u8* src, int count) {
+    if (fd < 3 || fd >= 16 || kfs3_fd_used[fd] == 0 || count <= 0) { return -1; }
+    let id = kfs3_fd_slot[fd];
+    let pos = kfs3_fd_pos[fd];
+    let n = count;
+    if (pos + n > RAMFS_SLOT_BYTES) { n = RAMFS_SLOT_BYTES - pos; }
+    if (n <= 0) { return 0; }
+    buf_copy((u8*)((int)ramfs_slot_ptr(id) + pos), src, n);
+    kfs3_fd_pos[fd] = pos + n;
+    if (pos + n > ramfs_dlen[id]) { ramfs_dlen[id] = pos + n; }
+    kfs_sync_slot(id);
+    return n;
+}
+
+int kfs3_seek(int fd, int off, int whence) {
+    if (fd < 3 || fd >= 16 || kfs3_fd_used[fd] == 0) { return -1; }
+    let id = kfs3_fd_slot[fd];
+    let np = off;
+    if (whence == 1) { np = kfs3_fd_pos[fd] + off; }
+    if (whence == 2) { np = ramfs_dlen[id] + off; }
+    if (np < 0) { np = 0; }
+    kfs3_fd_pos[fd] = np;
+    return np;
+}
+
+int kfs3_close(int fd) {
+    if (fd < 3 || fd >= 16 || kfs3_fd_used[fd] == 0) { return -1; }
+    kfs3_fd_used[fd] = 0;
+    return 0;
 }

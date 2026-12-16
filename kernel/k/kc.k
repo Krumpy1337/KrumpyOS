@@ -1,5 +1,3 @@
-// Built-in kc (C -> K transpiler) inside kOS: translates .c -> .k on kfs3 and runs via k_cmd_run
-
 static u8 kck_out[16384];
 static int kck_olen;
 static int kck_pos;

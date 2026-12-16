@@ -1,14 +1,14 @@
-const RAMFS_MAX_FILES = 64;
+const RAMFS_MAX_FILES = 256;
 const RAMFS_NAME_BYTES = 48;
 const RAMFS_SLOT_BYTES = 32768;
 
-static u8 ramfs_names[3072];
-static int ramfs_nlen[64];
-static u8 ramfs_data[2097152];
-static int ramfs_dlen[64];
-static int ramfs_used[64];
-static int ramfs_isdir[64];
-static int ramfs_mode[64];
+static u8 ramfs_names[12288];
+static int ramfs_nlen[256];
+static u8 ramfs_data[8388608];
+static int ramfs_dlen[256];
+static int ramfs_used[256];
+static int ramfs_isdir[256];
+static int ramfs_mode[256];
 static u8 vfs_cwd[64];
 static int vfs_cwd_len;
 static u8 vfs_tmp_path[64];

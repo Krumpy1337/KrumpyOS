@@ -1,112 +1,153 @@
 #!/usr/bin/env python3
-"""
-kpkg-gen.py: Scans /mnt/gdrive/kpkg/pkgs (or --pkgs-dir), reads meta.json,
-and generates:
-  - <out>/index.txt          (plain-text index for kcore `kpkg update`)
-  - <out>/api/packages.json  (JSON manifest)
-  - <out>/index.html         (pkg.krumpy.xyz package browser UI)
-  - <out>/<pkg>/index.html   (pkg.krumpy.xyz/<pkg> package detail pages)
-"""
 import argparse
 import datetime
 import hashlib
 import html
 import json
-import os
 from pathlib import Path
 
 BASE_CSS = """
-:root {
-  --bg: #0b0e14;
-  --panel: #131924;
-  --panel-hi: #1a2232;
-  --border: #243047;
-  --text: #e6edf3;
-  --muted: #8b9bb4;
-  --accent: #38bdf8;
-  --accent2: #818cf8;
-  --ok: #34d399;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: radial-gradient(1200px 600px at 20% -10%, #172033 0%, var(--bg) 60%);
-  color: var(--text);
-  font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-  line-height: 1.55;
-  min-height: 100vh;
+  padding: 24px 14px 48px;
+  background: #9fb6d1;
+  color: #141414;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
 }
-a { color: var(--accent); text-decoration: none; }
+a { color: #114488; text-decoration: none; }
 a:hover { text-decoration: underline; }
-.wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 64px; }
-header {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--border);
+.win {
+  max-width: 860px;
+  margin: 0 auto;
+  background: #eae6e2;
+  border: 1px solid #111;
+  box-shadow: 4px 4px 0 #4a5a70;
 }
-.brand { display: flex; align-items: center; gap: 14px; }
-.logo {
-  width: 42px; height: 42px; border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), var(--accent2));
-  color: #071019; font-weight: 800; font-family: var(--mono); font-size: 20px;
-  display: grid; place-items: center; box-shadow: 0 6px 20px rgba(56,189,248,.25);
+.titlebar {
+  background: #222;
+  color: #fff;
+  padding: 5px 8px;
+  font-weight: bold;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #111;
 }
-h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
-.sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
-.nav { display: flex; gap: 14px; font-size: 14px; }
-.nav a { color: var(--muted); }
-.nav a:hover { color: var(--text); }
-.quickstart {
-  margin: 24px 0; padding: 16px 18px; border-radius: 12px;
-  background: var(--panel); border: 1px solid var(--border);
+.tb-left { display: flex; align-items: center; gap: 8px; }
+.wbtn {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  background: #c8c4c0;
+  border: 1px solid #111;
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #666360;
 }
-.quickstart-title { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
+.menubar {
+  background: #d8d4d0;
+  border-bottom: 1px solid #8a8682;
+  padding: 4px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+}
+.menubar a { color: #141414; font-weight: bold; }
+.menubar a:hover { color: #114488; }
+.body { padding: 14px 16px 18px; }
+.box {
+  background: #fff;
+  border: 1px solid #666360;
+  box-shadow: inset 1px 1px 0 #999;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
 pre.cmd {
-  margin: 0; padding: 12px 14px; border-radius: 8px;
-  background: #080b10; border: 1px solid #1d2638;
-  font-family: var(--mono); font-size: 13px; color: #dbeafe; overflow-x: auto;
+  margin: 0;
+  background: #141414;
+  color: #e6e6e6;
+  padding: 10px 12px;
+  border: 1px solid #111;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  overflow-x: auto;
 }
-.search-row { display: flex; gap: 12px; margin: 24px 0 18px; }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0;
+}
 input.search {
-  flex: 1; padding: 11px 14px; border-radius: 10px;
-  background: var(--panel); border: 1px solid var(--border);
-  color: var(--text); font-size: 14px; outline: none;
+  flex: 1;
+  min-width: 200px;
+  padding: 5px 8px;
+  background: #fff;
+  border: 1px solid #444;
+  box-shadow: inset 1px 1px 0 #aaa;
+  font-family: inherit;
+  font-size: 13px;
+  color: #141414;
+  outline: none;
 }
-input.search:focus { border-color: var(--accent); }
-.stats { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
-.card {
-  display: flex; flex-direction: column; justify-content: space-between;
-  padding: 18px; border-radius: 12px;
-  background: var(--panel); border: 1px solid var(--border);
-  transition: border-color .15s, transform .15s, background .15s;
+table.pkgs {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border: 1px solid #111;
+  font-size: 12px;
 }
-.card:hover { border-color: var(--accent); background: var(--panel-hi); transform: translateY(-2px); text-decoration: none; }
-.card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.pkg-name { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--text); }
-.badge {
-  font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px;
-  background: rgba(56,189,248,.12); color: var(--accent); border: 1px solid rgba(56,189,248,.3);
+table.pkgs th {
+  text-align: left;
+  background: #d8d4d0;
+  border-bottom: 1px solid #111;
+  border-right: 1px solid #8a8682;
+  padding: 5px 8px;
+  font-weight: bold;
 }
-.badge.ksrc { background: rgba(52,211,153,.12); color: var(--ok); border-color: rgba(52,211,153,.3); }
-.desc { margin: 8px 0 14px; color: var(--muted); font-size: 14px; }
-.meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; color: var(--muted); }
-.detail-card {
-  margin-top: 24px; padding: 24px; border-radius: 14px;
-  background: var(--panel); border: 1px solid var(--border);
+table.pkgs td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #ccc8c4;
+  border-right: 1px solid #ddd9d5;
+  vertical-align: top;
 }
-.kv { display: grid; grid-template-columns: 140px 1fr; gap: 10px 16px; margin: 18px 0; font-size: 14px; }
-.kv dt { color: var(--muted); }
-.kv dd { margin: 0; font-family: var(--mono); word-break: break-all; }
-.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+table.pkgs tr:hover td { background: #f2eef4; }
+.mono { font-family: "Courier New", Courier, monospace; }
 .btn {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 10px 16px; border-radius: 9px; font-weight: 600; font-size: 14px;
-  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #071019;
+  display: inline-block;
+  padding: 5px 12px;
+  background: #d4c4cc;
+  color: #141414;
+  border: 1px solid #111;
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #666360;
+  font-weight: bold;
+  font-size: 12px;
 }
-.btn:hover { text-decoration: none; opacity: .92; }
-.btn.sec { background: #1a2232; color: var(--text); border: 1px solid var(--border); }
-footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.btn:hover { background: #dfd0d8; text-decoration: none; }
+.btn.sec { background: #d8d4d0; }
+.kv {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 6px 12px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+.kv dt { font-weight: bold; color: #333; }
+.kv dd { margin: 0; font-family: "Courier New", Courier, monospace; word-break: break-all; }
+.status {
+  background: #d8d4d0;
+  border-top: 1px solid #8a8682;
+  padding: 4px 10px;
+  font-size: 11px;
+  color: #333;
+  display: flex;
+  justify-content: space-between;
+}
 """
 
 
@@ -133,14 +174,14 @@ def scan_packages(pkgs_dir: Path, meta_path: Path):
         m = meta.get(p.name, {})
         pkgs.append({
             "name": p.name,
-            "version": m.get("version", "0.1.0"),
+            "version": m.get("version", "0.2.0"),
             "kind": kind,
             "arch": "x86_64",
             "size": len(data),
             "size_human": fmt_size(len(data)),
             "sha256": sha256,
-            "summary": m.get("summary", f"{kind} package for kcore"),
-            "description": m.get("description", f"Installable {kind} package for kcore."),
+            "summary": m.get("summary", f"{kind} package for kOS"),
+            "description": m.get("description", f"Installable {kind} package for kOS."),
             "author": m.get("author", "Krumpy1337"),
             "repo": m.get("repo", "https://github.com/Krumpy1337/kbin"),
             "source": m.get("source", ""),
@@ -152,16 +193,16 @@ def scan_packages(pkgs_dir: Path, meta_path: Path):
 
 
 def render_index_html(pkgs, updated: str) -> str:
-    cards = []
+    rows = []
     for p in pkgs:
-        bcls = "badge" if p["kind"] == "ELF64" else "badge ksrc"
-        cards.append(
-            f'<a class="card" href="/{html.escape(p["name"])}" data-name="{html.escape(p["name"].lower())}" data-desc="{html.escape(p["summary"].lower())}">'
-            f'<div><div class="card-top"><span class="pkg-name">{html.escape(p["name"])}</span>'
-            f'<span class="{bcls}">{html.escape(p["kind"])}</span></div>'
-            f'<p class="desc">{html.escape(p["summary"])}</p></div>'
-            f'<div class="meta"><span>v{html.escape(p["version"])} · {p["arch"]}</span><span>{html.escape(p["size_human"])}</span></div>'
-            f'</a>'
+        rows.append(
+            f'<tr class="prow" data-name="{html.escape(p["name"].lower())}" data-desc="{html.escape(p["summary"].lower())}">'
+            f'<td class="mono"><a href="/{html.escape(p["name"])}"><b>{html.escape(p["name"])}</b></a></td>'
+            f'<td class="mono">{html.escape(p["kind"])}</td>'
+            f'<td class="mono">{html.escape(p["version"])}</td>'
+            f'<td class="mono">{html.escape(p["size_human"])}</td>'
+            f'<td>{html.escape(p["summary"])}</td>'
+            f'</tr>'
         )
     total_bytes = sum(p["size"] for p in pkgs)
     return f"""<!doctype html>
@@ -169,61 +210,58 @@ def render_index_html(pkgs, updated: str) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>kpkg — kcore Package Registry</title>
+<title>pkg.krumpy.xyz - kOS Packages</title>
 <style>{BASE_CSS}</style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">
-      <div class="logo">k</div>
-      <div>
-        <h1>pkg.krumpy.xyz</h1>
-        <p class="sub">Official kcore x86_64 package repository</p>
-      </div>
-    </div>
-    <nav class="nav">
-      <a href="/index.txt">index.txt</a>
-      <a href="/api/packages.json">packages.json</a>
-      <a href="https://github.com/Krumpy1337/KrumpyOS">kcore</a>
-      <a href="https://github.com/Krumpy1337/kbin">kbin</a>
-      <a href="https://github.com/Krumpy1337/k">k</a>
-    </nav>
-  </header>
-
-  <section class="quickstart">
-    <div class="quickstart-title">Install inside kcore</div>
-    <pre class="cmd">kpkg repo pkg.krumpy.xyz
-kpkg update
+<div class="win">
+  <div class="titlebar">
+    <div class="tb-left"><span class="wbtn"></span><span>pkg.krumpy.xyz - kOS x86_64 Repository</span></div>
+    <span class="wbtn"></span>
+  </div>
+  <div class="menubar">
+    <a href="/">Packages</a>
+    <a href="/index.txt">index.txt</a>
+    <a href="/api/packages.json">packages.json</a>
+    <a href="https://github.com/Krumpy1337/KrumpyOS">KrumpyOS</a>
+    <a href="https://github.com/Krumpy1337/kbin">kbin</a>
+    <a href="https://github.com/Krumpy1337/k">k</a>
+  </div>
+  <div class="body">
+    <pre class="cmd">kpkg update
 kpkg list
 kpkg install kfetch
-exec /bin/kfetch</pre>
-  </section>
+/bin/kfetch</pre>
 
-  <div class="search-row">
-    <input id="q" class="search" type="search" placeholder="Filter packages by name or description..." autocomplete="off">
-    <div class="stats"><span id="count">{len(pkgs)}</span> packages · {fmt_size(total_bytes)}</div>
+    <div class="toolbar">
+      <input id="q" class="search" type="search" placeholder="Filter packages..." autocomplete="off">
+      <span class="mono"><span id="count">{len(pkgs)}</span> packages ({fmt_size(total_bytes)})</span>
+    </div>
+
+    <table class="pkgs">
+      <thead>
+        <tr><th>Package</th><th>Format</th><th>Version</th><th>Size</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        {"".join(rows)}
+      </tbody>
+    </table>
   </div>
-
-  <div id="grid" class="grid">
-    {"".join(cards)}
-  </div>
-
-  <footer>
-    <span>Hosted on kpkg-server · backed by Google Drive storage</span>
+  <div class="status">
+    <span>pkg.krumpy.xyz</span>
     <span>Updated {updated}</span>
-  </footer>
+  </div>
 </div>
 <script>
 const q = document.getElementById('q');
-const cards = [...document.querySelectorAll('.card')];
+const rows = [...document.querySelectorAll('.prow')];
 const count = document.getElementById('count');
 q.addEventListener('input', () => {{
   const v = q.value.trim().toLowerCase();
   let shown = 0;
-  for (const c of cards) {{
-    const ok = !v || c.dataset.name.includes(v) || c.dataset.desc.includes(v);
-    c.style.display = ok ? '' : 'none';
+  for (const r of rows) {{
+    const ok = !v || r.dataset.name.includes(v) || r.dataset.desc.includes(v);
+    r.style.display = ok ? '' : 'none';
     if (ok) shown++;
   }}
   count.textContent = shown;
@@ -235,7 +273,6 @@ q.addEventListener('input', () => {{
 
 
 def render_pkg_html(p) -> str:
-    bcls = "badge" if p["kind"] == "ELF64" else "badge ksrc"
     run_cmd = f"exec {p['install_path']}" if p["kind"] == "ELF64" else f"k run {p['install_path']}"
     src_row = f'<dt>Source</dt><dd><a href="{html.escape(p["repo"])}/blob/main/{html.escape(p["source"])}">{html.escape(p["source"])}</a></dd>' if p["source"] else ""
     return f"""<!doctype html>
@@ -243,54 +280,43 @@ def render_pkg_html(p) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(p["name"])} — pkg.krumpy.xyz</title>
+<title>{html.escape(p["name"])} - pkg.krumpy.xyz</title>
 <style>{BASE_CSS}</style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">
-      <a href="/" class="logo" style="text-decoration:none">k</a>
-      <div>
-        <h1>{html.escape(p["name"])} <span class="{bcls}" style="vertical-align:middle;margin-left:8px">{html.escape(p["kind"])}</span></h1>
-        <p class="sub">{html.escape(p["summary"])}</p>
-      </div>
-    </div>
-    <nav class="nav">
-      <a href="/">&larr; All packages</a>
-      <a href="/index.txt">index.txt</a>
-    </nav>
-  </header>
-
-  <div class="detail-card">
-    <p style="margin-top:0">{html.escape(p["description"])}</p>
-
-    <div class="quickstart-title" style="margin-top:20px">Install &amp; Run in kcore</div>
-    <pre class="cmd">kpkg install {html.escape(p["name"])}
+<div class="win">
+  <div class="titlebar">
+    <div class="tb-left"><span class="wbtn"></span><span>{html.escape(p["name"])} ({html.escape(p["kind"])})</span></div>
+    <span class="wbtn"></span>
+  </div>
+  <div class="menubar">
+    <a href="/">&lt; Back</a>
+    <a href="/index.txt">index.txt</a>
+    <a href="{html.escape(p["download_url"])}" download>Download</a>
+  </div>
+  <div class="body">
+    <div class="box">
+      <p style="margin:0 0 10px">{html.escape(p["description"])}</p>
+      <pre class="cmd">kpkg install {html.escape(p["name"])}
 {html.escape(run_cmd)}</pre>
-
-    <dl class="kv">
-      <dt>Version</dt><dd>{html.escape(p["version"])}</dd>
-      <dt>Architecture</dt><dd>{html.escape(p["arch"])}</dd>
-      <dt>Format</dt><dd>{html.escape(p["kind"])}</dd>
-      <dt>Install Path</dt><dd>{html.escape(p["install_path"])}</dd>
-      <dt>Size</dt><dd>{html.escape(p["size_human"])} ({p["size"]} bytes)</dd>
-      <dt>SHA-256</dt><dd>{html.escape(p["sha256"])}</dd>
-      <dt>Updated</dt><dd>{html.escape(p["updated"])}</dd>
-      <dt>Author</dt><dd>{html.escape(p["author"])}</dd>
-      {src_row}
-    </dl>
-
-    <div class="btn-row">
-      <a class="btn" href="{html.escape(p["download_url"])}" download>Download {html.escape(p["name"])} ({html.escape(p["size_human"])})</a>
-      <a class="btn sec" href="{html.escape(p["repo"])}">View Repository</a>
+      <dl class="kv">
+        <dt>Version</dt><dd>{html.escape(p["version"])}</dd>
+        <dt>Arch</dt><dd>{html.escape(p["arch"])}</dd>
+        <dt>Format</dt><dd>{html.escape(p["kind"])}</dd>
+        <dt>Install Path</dt><dd>{html.escape(p["install_path"])}</dd>
+        <dt>Size</dt><dd>{html.escape(p["size_human"])} ({p["size"]} bytes)</dd>
+        <dt>SHA-256</dt><dd>{html.escape(p["sha256"])}</dd>
+        <dt>Updated</dt><dd>{html.escape(p["updated"])}</dd>
+        {src_row}
+      </dl>
+      <a class="btn" href="{html.escape(p["download_url"])}" download>Download {html.escape(p["name"])}</a>
+      <a class="btn sec" href="{html.escape(p["repo"])}">Repository</a>
     </div>
   </div>
-
-  <footer>
+  <div class="status">
     <span>pkg.krumpy.xyz/{html.escape(p["name"])}</span>
-    <span>kcore x86_64 package registry</span>
-  </footer>
+    <span>kOS x86_64</span>
+  </div>
 </div>
 </body>
 </html>
@@ -312,23 +338,19 @@ def main():
     pkgs = scan_packages(pkgs_dir, Path(args.meta))
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
-    # 1. Plain-text index.txt for kcore `kpkg update`
     idx_lines = [
         f'{p["name"].ljust(8)} {p["kind"].ljust(6)} {p["summary"]} [{p["size"]} B]'
         for p in pkgs
     ]
     (out_dir / "index.txt").write_text("\n".join(idx_lines) + "\n", encoding="utf-8")
 
-    # 2. JSON manifest
     (out_dir / "api" / "packages.json").write_text(
         json.dumps({"updated": now, "packages": pkgs}, indent=2) + "\n",
         encoding="utf-8",
     )
 
-    # 3. Main website index.html
     (out_dir / "index.html").write_text(render_index_html(pkgs, now), encoding="utf-8")
 
-    # 4. Individual pkg.krumpy.xyz/<pkg> info pages
     for p in pkgs:
         pdir = out_dir / p["name"]
         pdir.mkdir(parents=True, exist_ok=True)

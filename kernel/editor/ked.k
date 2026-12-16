@@ -1,5 +1,3 @@
-// ked 0.2.0 - Vim-style modal text editor for kOS (bottom status/command bar + line numbers)
-
 static u8 kvi_buf[4096];
 static int kvi_len;
 static int kvi_cur;
