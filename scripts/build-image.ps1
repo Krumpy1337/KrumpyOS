@@ -41,6 +41,13 @@ try {
     & $k build @srcs -o dist\kcore.elf x86_64-krumpyos
     if ($LASTEXITCODE -ne 0) { throw 'k build failed' }
 
+    Write-Host '=== 3. Build pure-K kboot and package bootable ISO (zero GRUB) ==='
+    New-Item -ItemType Directory -Force -Path target | Out-Null
+    & $k build tools\kboot.k -o target\kboot.exe x86_64-windows
+    if ($LASTEXITCODE -ne 0) { throw 'kboot build failed' }
+    & target\kboot.exe dist\kcore.elf dist\kcore-0.1.0-x86_64.iso
+    if ($LASTEXITCODE -ne 0) { throw 'ISO generation failed' }
+
     $disk = Join-Path $root 'dist\kcore-disk.img'
     if (-not (Test-Path $disk)) {
         [System.IO.File]::WriteAllBytes($disk, (New-Object byte[] 4194304))
@@ -48,10 +55,10 @@ try {
 
     @"
 @echo off
-"C:\Program Files\qemu\qemu-system-x86_64.exe" -kernel "%~dp0kcore.elf" -drive "file=%~dp0kcore-disk.img,format=raw,if=ide" -netdev user,id=n0 -device virtio-net-pci,netdev=n0 -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
-"@ | Set-Content -Encoding Ascii (Join-Path $root 'dist\boot-kcore.cmd')
+"C:\Program Files\qemu\qemu-system-x86_64.exe" -cdrom "%~dp0kcore-0.1.0-x86_64.iso" -boot d -drive "file=%~dp0kcore-disk.img,format=raw,if=ide" -netdev user,id=n0 -device virtio-net-pci,netdev=n0 -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+"@ | Set-Content -Encoding Ascii (Join-Path $root 'dist\boot-iso.cmd')
 
-    Write-Host "Built dist\kcore.elf ($((Get-Item dist\kcore.elf).Length) bytes) + dist\kcore-disk.img (4 MiB) + dist\boot-kcore.cmd"
+    Write-Host "Built dist\kcore-0.1.0-x86_64.iso ($((Get-Item dist\kcore-0.1.0-x86_64.iso).Length) bytes) + dist\kcore-disk.img + dist\boot-iso.cmd"
 } finally {
     Pop-Location
 }
