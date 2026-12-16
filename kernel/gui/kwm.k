@@ -19,6 +19,11 @@ static int kwm_drag;
 static int kwm_resize;
 static int kwm_dox;
 static int kwm_doy;
+static int kwm_ox_prev;
+static int kwm_oy_prev;
+static int kwm_ow_prev;
+static int kwm_oh_prev;
+static int kwm_outline_on;
 static int kwm_rmenu;
 static int kwm_rmx;
 static int kwm_rmy;
@@ -322,6 +327,32 @@ void kwm_render() {
     k_warn_limit("kwm_render");
 }
 
+void kwm_erase_outline() {
+    if (kwm_outline_on == 0) { return; }
+    let x = kwm_ox_prev;
+    let y = kwm_oy_prev;
+    let w = kwm_ow_prev;
+    let h = kwm_oh_prev;
+    fb_present_rect(x, y, w, 2);
+    fb_present_rect(x, y + h - 2, w, 2);
+    fb_present_rect(x, y, 2, h);
+    fb_present_rect(x + w - 2, y, 2, h);
+    kwm_outline_on = 0;
+}
+
+void kwm_draw_outline(int x, int y, int w, int h) {
+    kwm_erase_outline();
+    fb_present_rect(kwm_cur_x, kwm_cur_y, 10, 16);
+    fb_fill_rect(x, y, w, 2, (u32)0x00222222);
+    fb_fill_rect(x, y + h - 2, w, 2, (u32)0x00222222);
+    fb_fill_rect(x, y, 2, h, (u32)0x00222222);
+    fb_fill_rect(x + w - 2, y, 2, h, (u32)0x00222222);
+    kwm_ox_prev = x; kwm_oy_prev = y; kwm_ow_prev = w; kwm_oh_prev = h;
+    kwm_outline_on = 1;
+    kwm_cur_x = mouse_x; kwm_cur_y = mouse_y;
+    fb_front_cursor(kwm_cur_x, kwm_cur_y);
+}
+
 void kwm_move_cursor() {
     if (mouse_x == kwm_cur_x && mouse_y == kwm_cur_y) { return; }
     fb_present_rect(kwm_cur_x, kwm_cur_y, 10, 16);
@@ -509,9 +540,14 @@ void kwm_handle_mouse() {
         return;
     }
     if (ldown != 0 && kwm_drag >= 0) {
-        kwm_wx[kwm_drag] = mouse_x - kwm_dox; kwm_wy[kwm_drag] = mouse_y - kwm_doy;
-        if (kwm_wy[kwm_drag] < 6) { kwm_wy[kwm_drag] = 6; }
-        kwm_full_dirty = 1;
+        let nx = mouse_x - kwm_dox;
+        let ny = mouse_y - kwm_doy;
+        if (nx < 2) { nx = 2; }
+        if (ny < 6) { ny = 6; }
+        if (nx + kwm_ww[kwm_drag] > fb_w - 2) { nx = fb_w - 2 - kwm_ww[kwm_drag]; }
+        if (ny + kwm_wh[kwm_drag] > fb_h - 2) { ny = fb_h - 2 - kwm_wh[kwm_drag]; }
+        kwm_draw_outline(nx, ny, kwm_ww[kwm_drag], kwm_wh[kwm_drag]);
+        return;
     }
     if (ldown != 0 && kwm_resize >= 0) {
         let nw = mouse_x - kwm_dox; let nh = mouse_y - kwm_doy;
@@ -521,9 +557,18 @@ void kwm_handle_mouse() {
         if (nh < 180) { nh = 180; }
         if (kwm_wx[kwm_resize] + nw > fb_w - 72) { nw = fb_w - 72 - kwm_wx[kwm_resize]; }
         if (kwm_wy[kwm_resize] + nh > fb_h - 24) { nh = fb_h - 24 - kwm_wy[kwm_resize]; }
-        kwm_ww[kwm_resize] = nw; kwm_wh[kwm_resize] = nh; kwm_full_dirty = 1;
+        kwm_draw_outline(kwm_wx[kwm_resize], kwm_wy[kwm_resize], nw, nh);
+        return;
     }
-    if (ldown == 0) { kwm_drag = -1; kwm_resize = -1; }
+    if (ldown == 0) {
+        if (kwm_outline_on != 0) {
+            if (kwm_drag >= 0) { kwm_wx[kwm_drag] = kwm_ox_prev; kwm_wy[kwm_drag] = kwm_oy_prev; }
+            if (kwm_resize >= 0) { kwm_ww[kwm_resize] = kwm_ow_prev; kwm_wh[kwm_resize] = kwm_oh_prev; }
+            kwm_outline_on = 0;
+            kwm_full_dirty = 1;
+        }
+        kwm_drag = -1; kwm_resize = -1;
+    }
 }
 
 void kwm_init_windows() {
@@ -537,7 +582,7 @@ void kwm_init_windows() {
     kwm_wopen[6] = 0; kwm_wmin[6] = 0; kwm_wmax[6] = 0; kwm_wws[6] = 0; kwm_wx[6] = 260; kwm_wy[6] = 120; kwm_ww[6] = 400; kwm_wh[6] = 256;
     kwm_wopen[7] = 0; kwm_wmin[7] = 0; kwm_wmax[7] = 0; kwm_wws[7] = 0; kwm_wx[7] = 280; kwm_wy[7] = 130; kwm_ww[7] = 370; kwm_wh[7] = 230;
     kwm_z[0] = 7; kwm_z[1] = 6; kwm_z[2] = 5; kwm_z[3] = 4; kwm_z[4] = 3; kwm_z[5] = 2; kwm_z[6] = 1; kwm_z[7] = 0;
-    kwm_focus = 0; kwm_drag = -1; kwm_resize = -1; kwm_rmenu = 0; kwm_dd_type = 0; kwm_prev_btn = 0; kwm_quit = 0;
+    kwm_focus = 0; kwm_drag = -1; kwm_resize = -1; kwm_outline_on = 0; kwm_rmenu = 0; kwm_dd_type = 0; kwm_prev_btn = 0; kwm_quit = 0;
     kwm_last_sec = pit_ticks / (u64)100;
 }
 
