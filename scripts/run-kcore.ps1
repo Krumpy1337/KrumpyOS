@@ -13,8 +13,11 @@ $srcs = @(
     'kernel/mm/vmm.k',
     'kernel/arch/gdt.k',
     'kernel/drivers/ata.k',
+    'kernel/drivers/pci.k',
+    'kernel/drivers/virtio_net.k',
     'kernel/console/vfs.k',
     'kernel/fs/kfs.k',
+    'kernel/net/net.k',
     'kernel/proc/proc.k',
     'kernel/proc/elf.k',
     'kernel/k/k_tok.k',
@@ -44,7 +47,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'k build failed' }
     Write-Host "Built target\kcore.elf ($((Get-Item target\kcore.elf).Length) bytes)"
 
-    & $qemu -kernel target\kcore.elf -drive "file=$disk,format=raw,if=ide" -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+    & $qemu -kernel target\kcore.elf -drive "file=$disk,format=raw,if=ide" -netdev user,id=n0 -device virtio-net-pci,netdev=n0 -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
 } finally {
     Pop-Location
 }

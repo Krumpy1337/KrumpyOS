@@ -12,8 +12,11 @@ $srcs = @(
     'kernel/mm/vmm.k',
     'kernel/arch/gdt.k',
     'kernel/drivers/ata.k',
+    'kernel/drivers/pci.k',
+    'kernel/drivers/virtio_net.k',
     'kernel/console/vfs.k',
     'kernel/fs/kfs.k',
+    'kernel/net/net.k',
     'kernel/proc/proc.k',
     'kernel/proc/elf.k',
     'kernel/k/k_tok.k',
@@ -45,7 +48,7 @@ try {
 
     @"
 @echo off
-"C:\Program Files\qemu\qemu-system-x86_64.exe" -kernel "%~dp0kcore.elf" -drive "file=%~dp0kcore-disk.img,format=raw,if=ide" -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+"C:\Program Files\qemu\qemu-system-x86_64.exe" -kernel "%~dp0kcore.elf" -drive "file=%~dp0kcore-disk.img,format=raw,if=ide" -netdev user,id=n0 -device virtio-net-pci,netdev=n0 -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
 "@ | Set-Content -Encoding Ascii (Join-Path $root 'dist\boot-kcore.cmd')
 
     Write-Host "Built dist\kcore.elf ($((Get-Item dist\kcore.elf).Length) bytes) + dist\kcore-disk.img (4 MiB) + dist\boot-kcore.cmd"

@@ -70,6 +70,9 @@ bool ksh_exec_line(u8* line, int len) {
     if (buf_eq(line, len, "kfetch")) { cmd_kfetch(); return false; }
     if (buf_eq(line, len, "ps")) { cmd_ps(); return false; }
     if (buf_eq(line, len, "elftest")) { cmd_elftest(); return false; }
+    if (buf_eq(line, len, "lspci")) { cmd_lspci(); return false; }
+    if (buf_eq(line, len, "ifconfig")) { cmd_ifconfig(); return false; }
+    if (buf_eq(line, len, "ping") || buf_starts_with(line, len, "ping ")) { cmd_ping(); return false; }
     if (buf_eq(line, len, "mem")) { cmd_mem(); return false; }
     if (buf_eq(line, len, "uptime")) { cmd_uptime(); return false; }
     if (buf_eq(line, len, "cpuinfo")) { cmd_cpuinfo(); return false; }
@@ -115,6 +118,7 @@ void kmain() {
     vmm_init();
     arch_gdt_syscall_init();
     arch_irq_init();
+    let net_ok = vnet_init();
     kfs_init();
     sys_load_identity();
     proc_init();

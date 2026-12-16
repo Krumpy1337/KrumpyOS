@@ -24,3 +24,6 @@ int limit_kfs_secs() { return 5; }
 int limit_procs() { return 17; }
 int limit_elf_phdrs() { return 17; }
 int limit_elf_pages() { return 65; }
+int limit_pci_devs() { return 33; }
+int limit_net_poll() { return 500000; }
+int limit_net_bytes() { return 1600; }
