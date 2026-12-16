@@ -5,7 +5,7 @@ const VNET_HDR_LEN = 10;
 align(4096) static u8 vq_rx[16384];
 align(4096) static u8 vq_tx[16384];
 align(4096) static u8 vnet_rx_bufs[32768];
-align(4096) static u8 vnet_tx_buf[2048];
+align(4096) static u8 vnet_tx_bufs[32768];
 static u8 vnet_mac[6];
 static int vnet_io;
 static int vnet_ready;
@@ -15,6 +15,7 @@ static int vnet_rx_used_off;
 static int vnet_tx_used_off;
 static int vnet_rx_last;
 static int vnet_tx_last;
+static int vnet_tx_slot;
 
 void vq_put_u16(u8* q, int off, int v) {
     q[off] = (u8)(v & 0xFF);
@@ -113,14 +114,18 @@ bool vnet_hw_init() {
 }
 
 bool vnet_wait_tx() {
+    let t0 = pit_ticks;
     let w = 0;
-    while (w < limit_net_poll()) {
+    while (w < limit_poll_spins()) {
         w = w + 1;
-        if (vq_get_u16(vq_tx, vnet_tx_used_off + 2) != vnet_tx_last) {
-            vnet_tx_last = vq_get_u16(vq_tx, vnet_tx_used_off + 2);
+        if (pit_ticks - t0 > (u64)100) { return false; }
+        mfence();
+        let cur = vq_get_u16(vq_tx, vnet_tx_used_off + 2);
+        if (cur != vnet_tx_last) {
+            vnet_tx_last = cur;
             return true;
         }
-        pause();
+        hlt();
     }
     k_warn_limit("vnet_tx_wait");
     return false;
@@ -128,23 +133,26 @@ bool vnet_wait_tx() {
 
 bool vnet_hw_send(u8* frame, int len) {
     if (vnet_ready == 0 || len <= 0 || len > 1514) { return false; }
+    let slot = vnet_tx_slot;
+    vnet_tx_slot = (vnet_tx_slot + 1) & 15;
+    let tbuf = (u8*)((int)vnet_tx_bufs + slot * 2048);
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
         steps = steps + 1;
         if (i >= VNET_HDR_LEN) {
-            buf_copy((u8*)((int)vnet_tx_buf + VNET_HDR_LEN), frame, len);
+            buf_copy((u8*)((int)tbuf + VNET_HDR_LEN), frame, len);
             let avail_off = vnet_tx_qsz * 16;
             let aidx = vq_get_u16(vq_tx, avail_off + 2);
-            vq_set_desc(vq_tx, 0, (u64)vnet_tx_buf, VNET_HDR_LEN + len, 0);
-            vq_put_u16(vq_tx, avail_off + 4 + (aidx % vnet_tx_qsz) * 2, 0);
+            vq_set_desc(vq_tx, slot, (u64)tbuf, VNET_HDR_LEN + len, 0);
+            vq_put_u16(vq_tx, avail_off + 4 + (aidx % vnet_tx_qsz) * 2, slot);
             mfence();
             vq_put_u16(vq_tx, avail_off + 2, (aidx + 1) & 0xFFFF);
             mfence();
             outw((u16)(vnet_io + 0x10), (u16)1);
             return vnet_wait_tx();
         }
-        vnet_tx_buf[i] = (u8)0;
+        tbuf[i] = (u8)0;
         i = i + 1;
     }
     k_warn_limit("vnet_send");

@@ -65,9 +65,9 @@ bool net_route_mac(u8* dst_ip, u8* out_mac) {
     return true;
 }
 
-bool net_dns_resolve(u8* host, int hlen, u8* out_ip) {
-    if (vnet_ready == 0 || hlen <= 0) { return false; }
+bool net_dns_once(u8* host, int hlen, u8* out_ip) {
     if (!net_route_mac(net_dns, dns_mac)) { return false; }
+    net_drain_rx();
     let q_end = dns_encode_qname(net_tx, 54, host, hlen);
     net_put_be16(net_tx, q_end, 1);
     net_put_be16(net_tx, q_end + 2, 1);
@@ -90,7 +90,6 @@ bool net_dns_resolve(u8* host, int hlen, u8* out_ip) {
     net_put_be16(net_tx, 36, 53);
     net_put_be16(net_tx, 38, udp_len);
     net_put_be16(net_tx, 40, 0);
-    // DNS Header at 42..53
     net_put_be16(net_tx, 42, 0x1337);
     net_put_be16(net_tx, 44, 0x0100);
     net_put_be16(net_tx, 46, 1);
@@ -99,14 +98,24 @@ bool net_dns_resolve(u8* host, int hlen, u8* out_ip) {
     net_put_be16(net_tx, 52, 0);
     if (!vnet_send(net_tx, 14 + ip_len)) { return false; }
 
+    let t0 = pit_ticks;
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (vnet_recv(net_rx) >= q_end + 16 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 53000) {
-            return dns_extract_a(1500, q_end + 4, out_ip);
+        if (pit_ticks - t0 > (u64)180) { return false; }
+        let n = vnet_recv(net_rx);
+        if (n >= q_end + 16 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 53000) {
+            return dns_extract_a(n, q_end + 4, out_ip);
         }
-        pause();
+        if (n >= 42) { net_reply_arp_if_req(n); }
+        hlt();
     }
     k_warn_limit("dns_wait");
     return false;
+}
+
+bool net_dns_resolve(u8* host, int hlen, u8* out_ip) {
+    if (vnet_ready == 0 || hlen <= 0) { return false; }
+    if (net_dns_once(host, hlen, out_ip)) { return true; }
+    return net_dns_once(host, hlen, out_ip);
 }

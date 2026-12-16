@@ -104,13 +104,13 @@ bool tcp_connect(u8* ip, int port) {
             return tcp_send_seg(0x10, net_tx, 0);
         }
         if (n >= 42) { net_reply_arp_if_req(n); }
-        pause();
+        hlt();
     }
     k_warn_limit("tcp_connect");
     return false;
 }
 
-static u8 http_req[256];
+static u8 http_req[512];
 
 int http_append(int pos, u8* s, int len) {
     buf_copy((u8*)((int)http_req + pos), s, len);
@@ -194,7 +194,7 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (done || pit_ticks - t0 > (u64)350) { return http_len; }
+        if (done || pit_ticks - t0 > (u64)600) { return http_len; }
         if (http_len > 0 && pit_ticks - last_rx > (u64)70) { return http_len; }
         done = http_handle_pkt();
         if (http_len != prev_len) {

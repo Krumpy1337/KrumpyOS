@@ -96,11 +96,14 @@ bool e1k_send(u8* frame, int len) {
     e1k_tx_cur = (idx + 1) & 7;
     mfence();
     e1k_wr(0x3818, (u32)e1k_tx_cur);
+    let t0 = pit_ticks;
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
+        if (pit_ticks - t0 > (u64)100) { return false; }
+        mfence();
         if (((int)e1k_tx_desc[off + 12] & 1) != 0) { return true; }
-        pause();
+        hlt();
     }
     k_warn_limit("e1k_send");
     return false;
@@ -187,11 +190,13 @@ bool rtl_send(u8* frame, int len) {
     rtl_tx_cur = (idx + 1) & 3;
     outl((u16)(rtl_io + 0x20 + idx * 4), (u32)((u64)rtl_tx_buf & (u64)0xFFFFFFFF));
     outl((u16)(rtl_io + 0x10 + idx * 4), (u32)plen);
+    let t0 = pit_ticks;
     let steps = 0;
-    while (steps < limit_net_poll()) {
+    while (steps < limit_poll_spins()) {
         steps = steps + 1;
+        if (pit_ticks - t0 > (u64)100) { return false; }
         if ((inl((u16)(rtl_io + 0x10 + idx * 4)) & (u32)0x8000) != (u32)0) { return true; }
-        pause();
+        hlt();
     }
     k_warn_limit("rtl_send");
     return false;

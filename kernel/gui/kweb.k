@@ -2,9 +2,9 @@ const KWEB_ROWS = 96;
 const KWEB_COLS = 84;
 const KWEB_MAX_LINKS = 32;
 
-static u8 kw_url[96];
+static u8 kw_url[256];
 static int kw_url_len;
-static u8 kw_prev_url[96];
+static u8 kw_prev_url[256];
 static int kw_prev_len;
 static u8 kw_status[64];
 static int kw_status_len;
@@ -16,7 +16,7 @@ static int kw_col;
 static int kw_scroll;
 static u8 kw_host[64];
 static int kw_host_len;
-static u8 kw_path[128];
+static u8 kw_path[256];
 
 static u8 kw_form_act[64];
 static int kw_form_alen;
@@ -29,7 +29,7 @@ static int kw_sub_row;
 static int kw_focus_inp;
 
 static int kw_link_row[32];
-static u8 kw_link_href[2048];
+static u8 kw_link_href[5120];
 static int kw_link_hlen[32];
 static int kw_link_cnt;
 
@@ -193,7 +193,7 @@ int kweb_extract_attr(u8* body, int p, int blen, char* attr, u8* out, int cap) {
     return 0;
 }
 
-static u8 kw_tmp_attr[64];
+static u8 kw_tmp_attr[160];
 
 void kweb_put_slice(u8* src, int len, int col_idx, int kind) {
     let j = 0;
@@ -234,11 +234,11 @@ void kweb_handle_input_tag(u8* body, int p, int blen, int* last_sp) {
 void kweb_handle_link_tag(u8* body, int p, int blen, int* cur_col) {
     *cur_col = 13;
     if (kw_link_cnt >= KWEB_MAX_LINKS) { return; }
-    let hlen = kweb_extract_attr(body, p, blen, "href", kw_tmp_attr, 62);
+    let hlen = kweb_extract_attr(body, p, blen, "href", kw_tmp_attr, 158);
     if (hlen <= 0) { return; }
     kweb_ensure_nl();
     kw_link_row[kw_link_cnt] = kw_row;
-    buf_copy((u8*)((int)kw_link_href + kw_link_cnt * 64), kw_tmp_attr, hlen);
+    buf_copy((u8*)((int)kw_link_href + kw_link_cnt * 160), kw_tmp_attr, hlen);
     kw_link_hlen[kw_link_cnt] = hlen;
     kw_link_cnt = kw_link_cnt + 1;
 }
@@ -327,7 +327,7 @@ void kweb_navigate() {
     if (buf_starts_with(kw_url, kw_url_len, "https://")) {
         buf_copy(kw_path, (u8*)"/proxy?url=", 11);
         let ulen = kw_url_len;
-        if (ulen > 110) { ulen = 110; }
+        if (ulen > 240) { ulen = 240; }
         buf_copy((u8*)((int)kw_path + 11), kw_url, ulen);
         kweb_set_status("Fetching HTTPS via gateway...");
         n = http_get_port((u8*)"10.0.0.73", 9, 80, kw_path, 11 + ulen);
@@ -342,7 +342,7 @@ void kweb_navigate() {
         if (sl >= 0) {
             hlen = sl;
             plen = ulen - sl;
-            if (plen > 120) { plen = 120; }
+            if (plen > 248) { plen = 248; }
             buf_copy(kw_path, (u8*)((int)u + sl), plen);
         }
         if (hlen > 63) { hlen = 63; }
@@ -379,7 +379,7 @@ void kweb_follow_href(u8* href, int hlen) {
     kw_prev_len = kw_url_len;
     if (buf_starts_with(href, hlen, "http://") || buf_starts_with(href, hlen, "https://")) {
         let l = hlen;
-        if (l > 94) { l = 94; }
+        if (l > 250) { l = 250; }
         buf_copy(kw_url, href, l);
         kw_url_len = l;
         kweb_navigate();
@@ -390,7 +390,7 @@ void kweb_follow_href(u8* href, int hlen) {
     buf_copy((u8*)((int)kw_url + p), kw_host, kw_host_len); p = p + kw_host_len;
     if (href[0] != (u8)47) { kw_url[p] = (u8)47; p = p + 1; }
     let cl = hlen;
-    if (p + cl > 94) { cl = 94 - p; }
+    if (p + cl > 250) { cl = 250 - p; }
     buf_copy((u8*)((int)kw_url + p), href, cl);
     kw_url_len = p + cl;
     kweb_navigate();
@@ -439,7 +439,7 @@ void kweb_click_page_row(int br) {
         steps = steps + 1;
         if (i >= kw_link_cnt) { return; }
         if (kw_link_row[i] == br) {
-            kweb_follow_href((u8*)((int)kw_link_href + i * 64), kw_link_hlen[i]);
+            kweb_follow_href((u8*)((int)kw_link_href + i * 160), kw_link_hlen[i]);
             return;
         }
         i = i + 1;

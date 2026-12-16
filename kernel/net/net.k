@@ -8,6 +8,10 @@ static u8 net_dns[4];
 static u8 net_gw_mac[6];
 static int net_gw_known;
 static int net_has_dhcp;
+static u8 arp_cache_ip[32];
+static u8 arp_cache_mac[48];
+static int arp_cache_valid[8];
+static int arp_cache_next;
 
 void net_set_defaults() {
     net_ip[0] = (u8)10; net_ip[1] = (u8)0; net_ip[2] = (u8)2; net_ip[3] = (u8)15;
@@ -158,9 +162,41 @@ bool net_arp_once(u8* target_ip, u8* out_mac) {
     return false;
 }
 
+bool net_arp_cache_get(u8* ip, u8* out_mac) {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (i >= 8) { return false; }
+        if (arp_cache_valid[i] != 0 && buf_eq_buf((u8*)((int)arp_cache_ip + i * 4), 4, ip, 4)) {
+            buf_copy(out_mac, (u8*)((int)arp_cache_mac + i * 6), 6);
+            return true;
+        }
+        i = i + 1;
+    }
+    k_warn_limit("arp_cget");
+    return false;
+}
+
+void net_arp_cache_put(u8* ip, u8* mac) {
+    let idx = arp_cache_next & 7;
+    arp_cache_next = (arp_cache_next + 1) & 7;
+    buf_copy((u8*)((int)arp_cache_ip + idx * 4), ip, 4);
+    buf_copy((u8*)((int)arp_cache_mac + idx * 6), mac, 6);
+    arp_cache_valid[idx] = 1;
+}
+
 bool net_arp_resolve(u8* target_ip, u8* out_mac) {
-    if (net_arp_once(target_ip, out_mac)) { return true; }
-    return net_arp_once(target_ip, out_mac);
+    if (net_arp_cache_get(target_ip, out_mac)) { return true; }
+    if (net_arp_once(target_ip, out_mac)) {
+        net_arp_cache_put(target_ip, out_mac);
+        return true;
+    }
+    if (net_arp_once(target_ip, out_mac)) {
+        net_arp_cache_put(target_ip, out_mac);
+        return true;
+    }
+    return false;
 }
 
 bool net_same_subnet(u8* dst) {
@@ -205,7 +241,8 @@ bool net_ping_once(u8* dst_ip, u8* dst_mac, int seq) {
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
         if (pit_ticks - t0 > (u64)150) { return false; }
-        if (vnet_recv(net_rx) >= 42 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)1 && net_rx[34] == (u8)0) {
+        let n = vnet_recv(net_rx);
+        if (n >= 42 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)1 && net_rx[34] == (u8)0) {
             let dt = pit_ticks - t0;
             con_puts("reply from ");
             net_print_ip((u8*)((int)net_rx + 26));
@@ -218,7 +255,8 @@ bool net_ping_once(u8* dst_ip, u8* dst_mac, int seq) {
             con_putc((u8)10);
             return true;
         }
-        pause();
+        if (n >= 42) { net_reply_arp_if_req(n); }
+        hlt();
     }
     k_warn_limit("net_ping");
     return false;
