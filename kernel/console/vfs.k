@@ -10,6 +10,43 @@ static int ramfs_used[64];
 static int ramfs_isdir[64];
 static u8 vfs_cwd[64];
 static int vfs_cwd_len;
+static u8 vfs_tmp_path[64];
+
+int vfs_resolve_path(u8* path, int len, u8* out) {
+    if (len <= 0) {
+        buf_copy(out, vfs_cwd, vfs_cwd_len);
+        return vfs_cwd_len;
+    }
+    if (path[0] == (u8)47) {
+        let clen = len;
+        if (clen > 47) { clen = 47; }
+        buf_copy(out, path, clen);
+        return clen;
+    }
+    if (vfs_cwd_len <= 1) {
+        let clen = len;
+        if (clen > 47) { clen = 47; }
+        buf_copy(out, path, clen);
+        return clen;
+    }
+    let pos = vfs_cwd_len;
+    if (pos > 30) { pos = 30; }
+    buf_copy(out, vfs_cwd, pos);
+    out[pos] = (u8)47;
+    pos = pos + 1;
+    let rem = 47 - pos;
+    let clen = len;
+    if (clen > rem) { clen = rem; }
+    buf_copy((u8*)((int)out + pos), path, clen);
+    return pos + clen;
+}
+
+int vfs_find_rel(u8* path, int len) {
+    let rlen = vfs_resolve_path(path, len, vfs_tmp_path);
+    let id = ramfs_find(vfs_tmp_path, rlen);
+    if (id >= 0) { return id; }
+    return ramfs_find(path, len);
+}
 
 u8* ramfs_name_ptr(int id) {
     return (u8*)((int)ramfs_names + id * RAMFS_NAME_BYTES);
@@ -20,7 +57,8 @@ u8* ramfs_slot_ptr(int id) {
 }
 
 void vfs_mkdir(u8* path, int len) {
-    let id = ramfs_alloc_slot(path, len);
+    let rlen = vfs_resolve_path(path, len, vfs_tmp_path);
+    let id = ramfs_alloc_slot(vfs_tmp_path, rlen);
     if (id < 0) { con_puts("mkdir: filesystem full\n"); return; }
     ramfs_isdir[id] = 1;
     ramfs_dlen[id] = 0;
@@ -33,17 +71,16 @@ void vfs_cd(u8* path, int len) {
         vfs_cwd_len = 1;
         return;
     }
-    let id = ramfs_find(path, len);
+    let rlen = vfs_resolve_path(path, len, vfs_tmp_path);
+    let id = ramfs_find(vfs_tmp_path, rlen);
     if (id < 0 || ramfs_isdir[id] == 0) {
         con_puts("cd: not a directory: ");
         con_put_buf(path, len);
         con_putc((u8)10);
         return;
     }
-    let clen = len;
-    if (clen > 63) { clen = 63; }
-    buf_copy(vfs_cwd, path, clen);
-    vfs_cwd_len = clen;
+    buf_copy(vfs_cwd, vfs_tmp_path, rlen);
+    vfs_cwd_len = rlen;
 }
 
 int ramfs_find(u8* name, int nlen) {
@@ -117,6 +154,7 @@ void vfs_init() {
     ramfs_seed_file("/etc/motd", "kcore 0.1.0 (x86_64)\n");
     ramfs_seed_file("/etc/hostname", "kcore\n");
     ramfs_seed_file("/etc/version", "kcore 0.1.0 x86_64\n");
+    ramfs_seed_file("/etc/kpkg.conf", "10.0.0.73\n");
 }
 
 void vfs_ls() {
@@ -149,7 +187,7 @@ void vfs_cat(u8* path, int len) {
         cmd_cpuinfo();
         return;
     }
-    let id = ramfs_find(path, len);
+    let id = vfs_find_rel(path, len);
     if (id < 0) {
         con_puts("cat: no such file: ");
         con_put_buf(path, len);
@@ -160,7 +198,7 @@ void vfs_cat(u8* path, int len) {
 }
 
 void vfs_rm(u8* path, int len) {
-    let id = ramfs_find(path, len);
+    let id = vfs_find_rel(path, len);
     if (id < 0) {
         con_puts("rm: no such file: ");
         con_put_buf(path, len);

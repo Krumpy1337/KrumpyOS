@@ -16,6 +16,14 @@ void cmd_help() {
     con_puts("  write <file>  write file (end with '.')\n");
     con_puts("  ked <file>    edit file\n");
     con_puts("  rm <file>     remove file\n");
+    con_puts("  touch <file>  create empty file\n");
+    con_puts("  cp <s > <d>   copy file\n");
+    con_puts("  mv <s> <d>    rename/move file\n");
+    con_puts("  wc <file>     lines/words/bytes count\n");
+    con_puts("  head <file>   first 10 lines of file\n");
+    con_puts("  grep <p> <f>  search lines in file\n");
+    con_puts("  df / free     disk & RAM usage\n");
+    con_puts("  su <user>     switch user\n");
     con_puts("  k run <file>  run K source\n");
     con_puts("  k lex <file>  tokenize K source\n");
     con_puts("  kpkg <cmd>    package manager (list|install|remove)\n");

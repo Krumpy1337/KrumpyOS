@@ -1,7 +1,14 @@
 const KBD_DATA = 0x60;
 const KBD_STAT = 0x64;
+const KEY_UP = 0x80;
+const KEY_DOWN = 0x81;
+const KEY_LEFT = 0x82;
+const KEY_RIGHT = 0x83;
 
 static int kbd_shift;
+static int kbd_ctrl;
+static int kbd_e0;
+static int con_redir_slot;
 
 u8 kbd_scancode_low(int sc) {
     if (sc == 1) { return (u8)27; }
@@ -80,6 +87,15 @@ u8 kbd_apply_shift(u8 ch) {
 }
 
 void con_putc(u8 ch) {
+    if (con_redir_slot >= 0) {
+        let pos = ramfs_dlen[con_redir_slot];
+        if (pos < RAMFS_SLOT_BYTES - 1) {
+            let dst = ramfs_slot_ptr(con_redir_slot);
+            dst[pos] = ch;
+            ramfs_dlen[con_redir_slot] = pos + 1;
+        }
+        return;
+    }
     if (ch == (u8)10) {
         serial_putc((u8)13);
     }
@@ -176,19 +192,42 @@ u8 kbd_read_hw() {
         return (u8)0;
     }
     let sc = (int)inb((u16)KBD_DATA);
+    if (sc == 0xE0) { kbd_e0 = 1; return (u8)0; }
+    if (kbd_e0 != 0) {
+        kbd_e0 = 0;
+        if (sc == 0x48) { return (u8)KEY_UP; }
+        if (sc == 0x50) { return (u8)KEY_DOWN; }
+        if (sc == 0x4B) { return (u8)KEY_LEFT; }
+        if (sc == 0x4D) { return (u8)KEY_RIGHT; }
+        return (u8)0;
+    }
     if (sc == 42 || sc == 54) { kbd_shift = 1; return (u8)0; }
     if (sc == 170 || sc == 182) { kbd_shift = 0; return (u8)0; }
-    if ((sc & 0x80) != 0) {
-        return (u8)0;
-    }
+    if (sc == 29) { kbd_ctrl = 1; return (u8)0; }
+    if (sc == 157) { kbd_ctrl = 0; return (u8)0; }
+    if ((sc & 0x80) != 0) { return (u8)0; }
     let ch = kbd_scancode_low(sc);
-    if (ch == (u8)0) {
+    if (ch == (u8)0) { return (u8)0; }
+    if (kbd_ctrl != 0) {
+        if (ch == (u8)99) { return (u8)3; }
+        if (ch == (u8)108) { return (u8)12; }
         return (u8)0;
     }
-    if (kbd_shift != 0) {
-        return kbd_apply_shift(ch);
-    }
+    if (kbd_shift != 0) { return kbd_apply_shift(ch); }
     return ch;
+}
+
+u8 con_decode_serial_esc() {
+    if (!serial_has_byte()) { return (u8)27; }
+    let b1 = serial_getc_now();
+    if (b1 != (u8)91) { return (u8)27; }
+    if (!serial_has_byte()) { return (u8)27; }
+    let b2 = serial_getc_now();
+    if (b2 == (u8)65) { return (u8)KEY_UP; }
+    if (b2 == (u8)66) { return (u8)KEY_DOWN; }
+    if (b2 == (u8)68) { return (u8)KEY_LEFT; }
+    if (b2 == (u8)67) { return (u8)KEY_RIGHT; }
+    return (u8)27;
 }
 
 u8 con_getc() {
@@ -197,9 +236,8 @@ u8 con_getc() {
         steps = steps + 1;
         if (serial_has_byte()) {
             let b = serial_getc_now();
-            if (b == (u8)13) {
-                return (u8)10;
-            }
+            if (b == (u8)13) { return (u8)10; }
+            if (b == (u8)27) { return con_decode_serial_esc(); }
             return b;
         }
         let k = kbd_ring_pop();
