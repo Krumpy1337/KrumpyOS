@@ -111,10 +111,12 @@ void kterm_init() {
     kterm_putc((u8)(48 + xhci_ready));
     kterm_puts(" ports=");
     kterm_putc((u8)(48 + (xhci_ports_seen % 10)));
-    kterm_puts(" kbd_slot=");
+    kterm_puts(" kbd=");
     kterm_putc((u8)(48 + (xhci_kbd_slot % 10)));
-    kterm_puts(" ms_slot=");
+    kterm_puts(" ms=");
     kterm_putc((u8)(48 + (xhci_ms_slot % 10)));
+    kterm_puts(" cls=");
+    kterm_putc((u8)(48 + (xhci_last_cls % 10)));
     kterm_puts("\n");
 }
 

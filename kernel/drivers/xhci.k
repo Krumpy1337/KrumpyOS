@@ -38,6 +38,7 @@ static int xhci_kbd_dci;
 static int xhci_ms_slot;
 static int xhci_ms_dci;
 static int xhci_ports_seen;
+static int xhci_last_cls;
 static int xhci_last_evt_slot;
 static int xhci_last_evt_cc;
 
@@ -250,6 +251,7 @@ void xhci_setup_hid_port(int port, int speed) {
     if (!xhci_send_cmd((u32)(ictx & (u64)0xFFFFFFFF), (u32)(ictx >> (u64)32), (u32)0, (u32)((11 << 10) | (slot << 24)))) { return; }
     xhci_zero_u8(xhci_desc_buf, 256);
     if (!xhci_ctrl_xfer(slot, (u32)0x02000680, (u32)0x00C00000, (u64)xhci_desc_buf, 192, 1)) { return; }
+    if (xhci_desc_buf[1] == (u8)2 && xhci_desc_buf[14] != (u8)0) { xhci_last_cls = (int)xhci_desc_buf[14]; }
     let k_if = 0;
     let m_if = 0;
     let k_ep = xhci_find_hid_ep(192, 1, &k_if);
@@ -363,6 +365,17 @@ bool xhci_wait_ctrl_ready() {
     return false;
 }
 
+void xhci_sleep_ticks(int ticks) {
+    let t0 = pit_ticks;
+    let steps = 0;
+    while (steps < limit_poll_spins()) {
+        steps = steps + 1;
+        if (pit_ticks - t0 >= (u64)ticks) { return; }
+        hlt();
+    }
+    k_warn_limit("xhci_slp");
+}
+
 void xhci_init() {
     xhci_ready = 0;
     xhci_kbd_slot = 0;
@@ -378,7 +391,7 @@ void xhci_init() {
     let hcc1 = xhci_rd32(xhci_cap, 0x10);
     xhci_bios_handoff(hcc1);
     xhci_max_ports = (int)((hcs1 >> (u32)24) & (u32)0xFF);
-    if (xhci_max_ports > 16) { xhci_max_ports = 16; }
+    if (xhci_max_ports > 24) { xhci_max_ports = 24; }
     xhci_csz = 32;
     if ((hcc1 & (u32)4) != (u32)0) { xhci_csz = 64; }
     xhci_op = xhci_cap + (u64)caplen;
@@ -402,6 +415,7 @@ void xhci_init() {
     xhci_wr64(xhci_rt, 0x30, (u64)xhci_erst);
     xhci_wr32(xhci_op, 0, (u32)1);
     xhci_ready = 1;
+    xhci_sleep_ticks(25);
     xhci_scan_ports();
 }
 
