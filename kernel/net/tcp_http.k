@@ -5,7 +5,7 @@ static int tcp_next_port;
 static int tcp_dport;
 static int tcp_seq;
 static int tcp_ack;
-static u8 http_buf[36864];
+static u8 http_buf[131072];
 static u8* http_dst;
 static int http_cap;
 static int http_len;
@@ -206,8 +206,41 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
     return http_len;
 }
 
+int http_copy_hdr_val(u8* buf, int len, int p, u8* out, int cap) {
+    if (p < len && buf[p] == (u8)32) { p = p + 1; }
+    let n = 0;
+    let s2 = 0;
+    while (s2 < limit_ramfs_scan()) {
+        s2 = s2 + 1;
+        if (p >= len || n >= cap - 1 || buf[p] == (u8)13 || buf[p] == (u8)10) { return n; }
+        out[n] = buf[p]; n = n + 1; p = p + 1;
+    }
+    k_warn_limit("http_loc2");
+    return n;
+}
+
+int http_find_location(u8* buf, int len, u8* out, int cap) {
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_str_len()) {
+        steps = steps + 1;
+        if (i + 10 >= len) { return 0; }
+        if (buf[i] == (u8)13 && buf[i + 1] == (u8)10 && buf[i + 2] == (u8)13 && buf[i + 3] == (u8)10) { return 0; }
+        let c0 = (int)buf[i];
+        let c1 = (int)buf[i + 1];
+        let c2 = (int)buf[i + 2];
+        let c3 = (int)buf[i + 3];
+        if ((c0 == 76 || c0 == 108) && (c1 == 79 || c1 == 111) && (c2 == 67 || c2 == 99) && (c3 == 65 || c3 == 97) && buf[i + 8] == (u8)58) {
+            return http_copy_hdr_val(buf, len, i + 9, out, cap);
+        }
+        i = i + 1;
+    }
+    k_warn_limit("http_loc");
+    return 0;
+}
+
 int http_get_port(u8* host, int hlen, int port, u8* path, int plen) {
-    return http_get_into(host, hlen, port, path, plen, http_buf, 36860);
+    return http_get_into(host, hlen, port, path, plen, http_buf, 131068);
 }
 
 int http_get(u8* host, int hlen, u8* path, int plen) {

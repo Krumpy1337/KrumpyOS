@@ -30,5 +30,8 @@ int limit_pci_devs() { return 33; }
 int limit_pci_buses() { return 9; }
 int limit_net_poll() { return 500000; }
 int limit_net_bytes() { return 1600; }
+int limit_http_bytes() { return 131073; }
+int limit_kweb_rows() { return 257; }
+int limit_kweb_links() { return 65; }
 int limit_fb_dim() { return 3841; }
 int limit_fb_pixels() { return 2074000; }
