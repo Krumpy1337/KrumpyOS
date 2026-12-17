@@ -48,69 +48,72 @@ int tr_u64(u8* buf, int pos, u64 v) {
 }
 
 void arch_build_r3_tramps() {
+    // r3_enter(rip=rdi, rsp=rsi): save callee-saved regs, save k_rsp, iretq to Ring 3
     let p = 0;
-    p = tr_u8(r3_enter_code, p, 0x55);
-    p = tr_u8(r3_enter_code, p, 0x53);
-    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x54);
-    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x55);
-    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x56);
-    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x57);
-    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0xB8);
+    p = tr_u8(r3_enter_code, p, 0x55);                                                      // push rbp
+    p = tr_u8(r3_enter_code, p, 0x53);                                                      // push rbx
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x54);                   // push r12
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x55);                   // push r13
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x56);                   // push r14
+    p = tr_u8(r3_enter_code, p, 0x41); p = tr_u8(r3_enter_code, p, 0x57);                   // push r15
+    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0xB8);                   // mov rax, &r3_k_rsp
     p = tr_u64(r3_enter_code, p, (u64)&r3_k_rsp);
-    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0x89); p = tr_u8(r3_enter_code, p, 0x20);
-    p = tr_u8(r3_enter_code, p, 0x6A); p = tr_u8(r3_enter_code, p, 0x1B);
-    p = tr_u8(r3_enter_code, p, 0x56);
-    p = tr_u8(r3_enter_code, p, 0x68); p = tr_u8(r3_enter_code, p, 0x02); p = tr_u8(r3_enter_code, p, 0x02);
+    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0x89); p = tr_u8(r3_enter_code, p, 0x20); // mov [rax], rsp
+    p = tr_u8(r3_enter_code, p, 0x6A); p = tr_u8(r3_enter_code, p, 0x1B);                   // push 0x1B (user SS)
+    p = tr_u8(r3_enter_code, p, 0x56);                                                      // push rsi  (user RSP)
+    p = tr_u8(r3_enter_code, p, 0x68); p = tr_u8(r3_enter_code, p, 0x02); p = tr_u8(r3_enter_code, p, 0x02); // push 0x202 (RFLAGS IF=1)
     p = tr_u8(r3_enter_code, p, 0x00); p = tr_u8(r3_enter_code, p, 0x00);
-    p = tr_u8(r3_enter_code, p, 0x6A); p = tr_u8(r3_enter_code, p, 0x23);
-    p = tr_u8(r3_enter_code, p, 0x57);
-    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0xCF);
+    p = tr_u8(r3_enter_code, p, 0x6A); p = tr_u8(r3_enter_code, p, 0x23);                   // push 0x23 (user CS)
+    p = tr_u8(r3_enter_code, p, 0x57);                                                      // push rdi  (user RIP)
+    p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0xCF);                   // iretq
 
+    // r3_leave(exit_code=rdi): restore kernel RSP + callee-saved regs and return exit_code
     let q = 0;
-    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0x89); q = tr_u8(r3_leave_code, q, 0xF8);
-    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0xBA);
+    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0x89); q = tr_u8(r3_leave_code, q, 0xF8); // mov rax, rdi
+    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0xBA);                   // mov rdx, &r3_k_rsp
     q = tr_u64(r3_leave_code, q, (u64)&r3_k_rsp);
-    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0x8B); q = tr_u8(r3_leave_code, q, 0x22);
-    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5F);
-    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5E);
-    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5D);
-    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5C);
-    q = tr_u8(r3_leave_code, q, 0x5B);
-    q = tr_u8(r3_leave_code, q, 0x5D);
-    q = tr_u8(r3_leave_code, q, 0xC3);
+    q = tr_u8(r3_leave_code, q, 0x48); q = tr_u8(r3_leave_code, q, 0x8B); q = tr_u8(r3_leave_code, q, 0x22); // mov rsp, [rdx]
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5F);                   // pop r15
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5E);                   // pop r14
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5D);                   // pop r13
+    q = tr_u8(r3_leave_code, q, 0x41); q = tr_u8(r3_leave_code, q, 0x5C);                   // pop r12
+    q = tr_u8(r3_leave_code, q, 0x5B);                                                      // pop rbx
+    q = tr_u8(r3_leave_code, q, 0x5D);                                                      // pop rbp
+    q = tr_u8(r3_leave_code, q, 0xC3);                                                      // ret
 }
 
 void arch_build_sysc_tramp() {
+    // LSTAR entry: swap user RSP -> kernel syscall stack, call syscall_dispatch(rax, rdi, rsi, rdx), sysretq
     let s = 0;
-    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);                     // mov r10, &r3_u_rsp
     s = tr_u64(r3_sysc_code, s, (u64)&r3_u_rsp);
-    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0x22);
-    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0x22); // mov [r10], rsp
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);                     // mov r10, &r3_s_rsp
     s = tr_u64(r3_sysc_code, s, (u64)&r3_s_rsp);
-    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x8B); s = tr_u8(r3_sysc_code, s, 0x22);
-    s = tr_u8(r3_sysc_code, s, 0x51);
-    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x53);
-    s = tr_u8(r3_sysc_code, s, 0x57); s = tr_u8(r3_sysc_code, s, 0x56); s = tr_u8(r3_sysc_code, s, 0x52);
-    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x50);
-    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x51);
-    s = tr_u8(r3_sysc_code, s, 0x55);
-    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xD1);
-    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xF2);
-    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xFE);
-    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xC7);
-    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0xB8);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x8B); s = tr_u8(r3_sysc_code, s, 0x22); // mov rsp, [r10]
+    s = tr_u8(r3_sysc_code, s, 0x51);                                                       // push rcx (user RIP)
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x53);                     // push r11 (user RFLAGS)
+    s = tr_u8(r3_sysc_code, s, 0x57); s = tr_u8(r3_sysc_code, s, 0x56); s = tr_u8(r3_sysc_code, s, 0x52); // push rdi, rsi, rdx
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x50);                     // push r8
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x51);                     // push r9
+    s = tr_u8(r3_sysc_code, s, 0x55);                                                       // push rbp
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xD1); // mov rcx, rdx (a3)
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xF2); // mov rdx, rsi (a2)
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xFE); // mov rsi, rdi (a1)
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x89); s = tr_u8(r3_sysc_code, s, 0xC7); // mov rdi, rax (num)
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0xB8);                     // mov rax, syscall_dispatch
     s = tr_u64(r3_sysc_code, s, (u64)syscall_dispatch);
-    s = tr_u8(r3_sysc_code, s, 0xFF); s = tr_u8(r3_sysc_code, s, 0xD0);
-    s = tr_u8(r3_sysc_code, s, 0x5D);
-    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x59);
-    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x58);
-    s = tr_u8(r3_sysc_code, s, 0x5A); s = tr_u8(r3_sysc_code, s, 0x5E); s = tr_u8(r3_sysc_code, s, 0x5F);
-    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x5B);
-    s = tr_u8(r3_sysc_code, s, 0x59);
-    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);
+    s = tr_u8(r3_sysc_code, s, 0xFF); s = tr_u8(r3_sysc_code, s, 0xD0);                     // call rax
+    s = tr_u8(r3_sysc_code, s, 0x5D);                                                       // pop rbp
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x59);                     // pop r9
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x58);                     // pop r8
+    s = tr_u8(r3_sysc_code, s, 0x5A); s = tr_u8(r3_sysc_code, s, 0x5E); s = tr_u8(r3_sysc_code, s, 0x5F); // pop rdx, rsi, rdi
+    s = tr_u8(r3_sysc_code, s, 0x41); s = tr_u8(r3_sysc_code, s, 0x5B);                     // pop r11
+    s = tr_u8(r3_sysc_code, s, 0x59);                                                       // pop rcx
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0xBA);                     // mov r10, &r3_u_rsp
     s = tr_u64(r3_sysc_code, s, (u64)&r3_u_rsp);
-    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x8B); s = tr_u8(r3_sysc_code, s, 0x22);
-    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x0F); s = tr_u8(r3_sysc_code, s, 0x07);
+    s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x8B); s = tr_u8(r3_sysc_code, s, 0x22); // mov rsp, [r10]
+    s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x0F); s = tr_u8(r3_sysc_code, s, 0x07); // sysretq
 }
 
 void arch_gdt_syscall_init() {

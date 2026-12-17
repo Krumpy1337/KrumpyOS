@@ -1,4 +1,12 @@
 {
+  "cinfo": {
+    "version": "0.1.0",
+    "summary": "C demo compiled via kc -> k -> ELF64 (/bin/cinfo)",
+    "description": "Ring-3 ELF64 binary compiled from C source through the pure-K kc transpiler and k backend.",
+    "author": "Krumpy1337",
+    "repo": "https://github.com/Krumpy1337/k",
+    "source": "examples/hello.c"
+  },
   "hello": {
     "version": "0.1.0",
     "summary": "Minimal Ring-3 ELF64 hello world binary",

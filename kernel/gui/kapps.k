@@ -2,6 +2,7 @@ static int kfm_slots[32];
 static int kfm_cnt;
 static int kfm_sel;
 static int kfm_scroll;
+static int kfm_dir;
 static int kfm_note_seq;
 static u8 kfm_new_name[24];
 
@@ -11,6 +12,18 @@ static int kc_op;
 static int kc_fresh;
 static u8 kc_disp[24];
 
+bool kfm_match_dir(int slot) {
+    if (ramfs_isdir[slot] != 0) { return false; }
+    if (kfm_dir == 0) { return true; }
+    let np = ramfs_name_ptr(slot);
+    let nl = ramfs_nlen[slot];
+    if (kfm_dir == 1) { return buf_starts_with(np, nl, "/bin/"); }
+    if (kfm_dir == 2) { return buf_starts_with(np, nl, "/etc/"); }
+    if (kfm_dir == 3) { return buf_starts_with(np, nl, "/home/"); }
+    if (kfm_dir == 4) { return buf_starts_with(np, nl, "/src/"); }
+    return true;
+}
+
 void kfm_scan() {
     kfm_cnt = 0;
     let i = 0;
@@ -18,7 +31,7 @@ void kfm_scan() {
     while (steps < limit_ramfs_scan()) {
         steps = steps + 1;
         if (i >= limit_ramfs_files()) { return; }
-        if (ramfs_used[i] != 0 && kfm_cnt < 32) {
+        if (ramfs_used[i] != 0 && kfm_match_dir(i) && kfm_cnt < 32) {
             kfm_slots[kfm_cnt] = i;
             kfm_cnt = kfm_cnt + 1;
         }
@@ -27,57 +40,78 @@ void kfm_scan() {
     k_warn_limit("kfm_scan");
 }
 
-void kfm_draw_preview(int x, int y, int w, int slot) {
-    fb_back_rect(x + 8, y, w - 16, 56, (u32)0x00FAF8F5);
-    fb_back_outline(x + 8, y, w - 16, 56, (u32)0x00666360);
+void kfm_draw_dirs(int x, int y, int h) {
+    fb_back_rect(x, y, 108, h, (u32)0x00FAF8F5);
+    fb_back_outline(x, y, 108, h, (u32)0x00666360);
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (i >= 5) { return; }
+        let ry = y + 2 + i * 18;
+        let bg = (u32)0x00FAF8F5;
+        let fg = (u32)0x00181A20;
+        if (kfm_dir == i) { bg = (u32)0x00222222; fg = (u32)0x00FFFFFF; }
+        fb_back_rect(x + 2, ry, 104, 17, bg);
+        if (i == 0) { fb_back_text(x + 8, ry + 5, "All (/)  >", fg, 1); }
+        if (i == 1) { fb_back_text(x + 8, ry + 5, "/bin     >", fg, 1); }
+        if (i == 2) { fb_back_text(x + 8, ry + 5, "/etc     >", fg, 1); }
+        if (i == 3) { fb_back_text(x + 8, ry + 5, "/home    >", fg, 1); }
+        if (i == 4) { fb_back_text(x + 8, ry + 5, "/src     >", fg, 1); }
+        i = i + 1;
+    }
+    k_warn_limit("kfm_dirs");
+}
+
+void kfm_draw_inspector(int x, int y, int w, int h, int slot) {
+    fb_back_rect(x, y, w, h, (u32)0x00FAF8F5);
+    fb_back_outline(x, y, w, h, (u32)0x00666360);
     if (slot < 0 || ramfs_used[slot] == 0) {
-        fb_back_text(x + 14, y + 10, "Select a file to preview", (u32)0x00666666, 1);
+        fb_back_text(x + 8, y + 12, "No file selected", (u32)0x00666666, 1);
         return;
     }
-    if (ramfs_isdir[slot] != 0) {
-        fb_back_text(x + 14, y + 10, "[Directory]", (u32)0x002255AA, 1);
-        return;
+    kwm_bevel(x + 10, y + 10, 36, 36, (u32)0x00EAE6E2);
+    if (buf_starts_with(ramfs_name_ptr(slot), ramfs_nlen[slot], "/bin/")) {
+        fb_back_text(x + 16, y + 24, "BIN", (u32)0x001A6633, 1);
+    } else {
+        fb_back_text(x + 16, y + 24, "DOC", (u32)0x00114488, 1);
     }
+    let _nx = kterm_draw_str_px(x + 54, y + 14, ramfs_name_ptr(slot), ramfs_nlen[slot], (u32)0x00141414);
+    fb_back_text(x + 54, y + 30, "kfs3 file", (u32)0x00555555, 1);
+    fb_back_rect(x + 6, y + 54, w - 12, 1, (u32)0x00C0BCB8);
     let data = ramfs_slot_ptr(slot);
     let dlen = ramfs_dlen[slot];
-    let max_c = (w - 30) / 8;
+    let max_c = (w - 16) / 8;
+    let max_r = (h - 68) / 12;
     let r = 0;
     let c = 0;
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
         steps = steps + 1;
-        if (i >= dlen || r >= 4) { return; }
+        if (i >= dlen || r >= max_r) { return; }
         let ch = data[i];
         if (ch == (u8)10 || c >= max_c) { r = r + 1; c = 0; }
         else if (ch >= (u8)32 && ch <= (u8)126) {
-            fb_back_char(x + 14 + c * 8, y + 6 + r * 12, ch, (u32)0x00181A20, 1);
+            fb_back_char(x + 8 + c * 8, y + 62 + r * 12, ch, (u32)0x00181A20, 1);
             c = c + 1;
         }
         i = i + 1;
     }
-    k_warn_limit("kfm_prev");
+    k_warn_limit("kfm_insp");
 }
 
 void kfm_draw_row(int x, int y, int w, int idx) {
     let slot = kfm_slots[idx];
     let bg = (u32)0x00FAF8F5;
     let fg = (u32)0x00181A20;
-    if (idx == kfm_sel) { bg = (u32)0x002255AA; fg = (u32)0x00FFFFFF; }
-    fb_back_rect(x + 10, y, w - 20, 16, bg);
-    if (ramfs_isdir[slot] != 0) {
-        fb_back_text(x + 14, y + 4, "[D]", (u32)0x005BCEFA, 1);
-    } else if (buf_starts_with(ramfs_name_ptr(slot), ramfs_nlen[slot], "/bin/")) {
-        fb_back_text(x + 14, y + 4, "[X]", (u32)0x0033AA55, 1);
-    } else {
-        fb_back_text(x + 14, y + 4, "[F]", (u32)0x00886688, 1);
-    }
-    let _nx = kterm_draw_str_px(x + 44, y + 4, ramfs_name_ptr(slot), ramfs_nlen[slot], fg);
+    if (idx == kfm_sel) { bg = (u32)0x00222222; fg = (u32)0x00FFFFFF; }
+    fb_back_rect(x + 2, y, w - 4, 16, bg);
+    let _nx = kterm_draw_str_px(x + 6, y + 4, ramfs_name_ptr(slot), ramfs_nlen[slot], fg);
 }
 
 void kfm_draw(int x, int y, int w, int h) {
     kfm_scan();
-    // Action toolbar: [Run/Open] [New File] [Delete] [Up] [Down]
     kwm_bevel(x + 8, y + 44, 66, 18, (u32)0x00D4C4CC);
     fb_back_text(x + 16, y + 49, "Open", (u32)0x00141414, 1);
     kwm_bevel(x + 80, y + 44, 66, 18, (u32)0x00D8D4D0);
@@ -89,11 +123,15 @@ void kfm_draw(int x, int y, int w, int h) {
     kwm_bevel(x + w - 28, y + 44, 20, 18, (u32)0x00D8D4D0);
     fb_back_text(x + w - 22, y + 49, "v", (u32)0x00141414, 1);
 
-    let list_h = h - 142;
-    if (list_h < 64) { list_h = 64; }
-    fb_back_rect(x + 8, y + 66, w - 16, list_h, (u32)0x00FAF8F5);
-    fb_back_outline(x + 8, y + 66, w - 16, list_h, (u32)0x00666360);
-    let vis = list_h / 16;
+    let col_h = h - 82;
+    if (col_h < 80) { col_h = 80; }
+    kfm_draw_dirs(x + 8, y + 66, col_h);
+
+    let col2_x = x + 122;
+    let col2_w = 186;
+    fb_back_rect(col2_x, y + 66, col2_w, col_h, (u32)0x00FAF8F5);
+    fb_back_outline(col2_x, y + 66, col2_w, col_h, (u32)0x00666360);
+    let vis = col_h / 16;
     let r = 0;
     let steps = 0;
     while (steps < limit_procs()) {
@@ -101,10 +139,12 @@ void kfm_draw(int x, int y, int w, int h) {
         if (r >= vis || kfm_scroll + r >= kfm_cnt) {
             let sel_slot = -1;
             if (kfm_sel >= 0 && kfm_sel < kfm_cnt) { sel_slot = kfm_slots[kfm_sel]; }
-            kfm_draw_preview(x, y + 70 + list_h, w, sel_slot);
+            let col3_x = col2_x + col2_w + 6;
+            let col3_w = x + w - 8 - col3_x;
+            if (col3_w > 60) { kfm_draw_inspector(col3_x, y + 66, col3_w, col_h, sel_slot); }
             return;
         }
-        kfm_draw_row(x, y + 68 + r * 16, w, kfm_scroll + r);
+        kfm_draw_row(col2_x, y + 68 + r * 16, col2_w, kfm_scroll + r);
         r = r + 1;
     }
     k_warn_limit("kfm_draw");
@@ -162,11 +202,18 @@ void kfm_click(int x, int y, int w, int h, int mx, int my) {
         if (mx >= x + w - 52 && mx < x + w - 32 && kfm_scroll > 0) { kfm_scroll = kfm_scroll - 3; return; }
         if (mx >= x + w - 28 && mx < x + w - 8 && kfm_scroll + 3 < kfm_cnt) { kfm_scroll = kfm_scroll + 3; return; }
     }
-    let list_h = h - 142;
-    if (list_h < 64) { list_h = 64; }
-    if (my >= y + 68 && my < y + 68 + list_h) {
-        let idx = kfm_scroll + (my - (y + 68)) / 16;
-        if (idx >= 0 && idx < kfm_cnt) { kfm_sel = idx; }
+    let col_h = h - 82;
+    if (col_h < 80) { col_h = 80; }
+    if (my >= y + 68 && my < y + 68 + col_h) {
+        if (mx >= x + 8 && mx < x + 116) {
+            let d = (my - (y + 68)) / 18;
+            if (d >= 0 && d < 5) { kfm_dir = d; kfm_sel = 0; kfm_scroll = 0; }
+            return;
+        }
+        if (mx >= x + 122 && mx < x + 308) {
+            let idx = kfm_scroll + (my - (y + 68)) / 16;
+            if (idx >= 0 && idx < kfm_cnt) { kfm_sel = idx; }
+        }
     }
 }
 

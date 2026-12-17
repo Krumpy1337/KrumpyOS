@@ -94,8 +94,7 @@ bool tcp_connect(u8* ip, int port) {
         }
         if (pit_ticks - t0 > (u64)100 && retried == 0) {
             retried = 1;
-            let r = tcp_send_seg(0x02, net_tx, 0);
-            assert(!r || r);
+            let _r = tcp_send_seg(0x02, net_tx, 0);
         }
         let n = vnet_recv(net_rx);
         if (n >= 54 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)6 && net_get_be16(net_rx, 36) == tcp_sport && ((int)net_rx[47] & 0x12) == 0x12) {

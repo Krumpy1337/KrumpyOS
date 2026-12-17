@@ -589,7 +589,7 @@ void kwm_init_windows() {
     kwm_load_conf();
     kwm_set_win(0, 1, 86, 48, 560, 320);
     kwm_set_win(1, 1, 668, 48, 344, 232);
-    kwm_set_win(2, 0, 140, 100, 420, 320);
+    kwm_set_win(2, 0, 140, 90, 520, 340);
     kwm_set_win(3, 0, 700, 300, 206, 228);
     kwm_set_win(4, 0, 110, 64, 640, 430);
     kwm_set_win(5, 0, 320, 180, 360, 210);
