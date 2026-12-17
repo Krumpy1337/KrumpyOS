@@ -72,6 +72,10 @@ void cmd_kfetch() {
         con_puts("kfs3 (virtio-scsi, ");
         con_put_u64((u64)(kfs3_total_cl / 256));
         con_puts(" MiB) - ");
+    } else if (blk_mode == 3) {
+        con_puts("kfs3 (AHCI SATA, ");
+        con_put_u64((u64)(kfs3_total_cl / 256));
+        con_puts(" MiB) - ");
     } else if (blk_mode == 1) {
         con_puts("kfs3 (ATA PIO, ");
         con_put_u64((u64)(kfs3_total_cl / 256));

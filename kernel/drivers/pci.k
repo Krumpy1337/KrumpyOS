@@ -208,6 +208,55 @@ void pci_list_bus(int bus) {
     k_warn_limit("pci_list_bus");
 }
 
+u64 pci_scan_ahci_dev(int bus, int dev) {
+    let fn = 0;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (fn >= 8) { return (u64)0; }
+        let id = (int)pci_read32(bus, dev, fn, 0);
+        let ven = id & 0xFFFF;
+        let cls = (int)pci_read32(bus, dev, fn, 8);
+        if (ven != 0xFFFF && ven != 0 && ((cls >> 24) & 0xFF) == 1 && ((cls >> 16) & 0xFF) == 6 && ((cls >> 8) & 0xFF) == 1) {
+            let cmd = pci_read32(bus, dev, fn, 4);
+            pci_write32(bus, dev, fn, 4, cmd | (u32)0x06);
+            let bar5 = (u64)(pci_read32(bus, dev, fn, 0x24) & (u32)0xFFFFFFF0);
+            if (bar5 != (u64)0) { return bar5; }
+        }
+        fn = fn + 1;
+    }
+    k_warn_limit("pci_ahci_fn");
+    return (u64)0;
+}
+
+u64 pci_scan_ahci_bus(int bus) {
+    let dev = 0;
+    let steps = 0;
+    while (steps < limit_pci_devs()) {
+        steps = steps + 1;
+        if (dev >= 32) { return (u64)0; }
+        let r = pci_scan_ahci_dev(bus, dev);
+        if (r != (u64)0) { return r; }
+        dev = dev + 1;
+    }
+    k_warn_limit("pci_ahci_bus");
+    return (u64)0;
+}
+
+u64 pci_find_ahci_mmio() {
+    let bus = 0;
+    let steps = 0;
+    while (steps < limit_pci_buses()) {
+        steps = steps + 1;
+        if (bus >= 8) { return (u64)0; }
+        let r = pci_scan_ahci_bus(bus);
+        if (r != (u64)0) { return r; }
+        bus = bus + 1;
+    }
+    k_warn_limit("pci_find_ahci");
+    return (u64)0;
+}
+
 void cmd_lspci() {
     let bus = 0;
     let steps = 0;

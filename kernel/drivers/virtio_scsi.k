@@ -168,6 +168,11 @@ bool blk_init() {
         vscsi_read_capacity();
         return true;
     }
+    if (ahci_init()) {
+        blk_mode = 3;
+        blk_total_sectors = ahci_sectors;
+        return true;
+    }
     if (ata_probe()) {
         blk_mode = 1;
         blk_total_sectors = ata_sectors;
@@ -178,12 +183,14 @@ bool blk_init() {
 
 bool blk_read_sector(int lba, u8* buf) {
     if (blk_mode == 2) { return vscsi_read_sector(lba, buf); }
+    if (blk_mode == 3) { return ahci_read_sector(lba, buf); }
     if (blk_mode == 1) { return ata_read_sector(lba, buf); }
     return false;
 }
 
 bool blk_write_sector(int lba, u8* buf) {
     if (blk_mode == 2) { return vscsi_write_sector(lba, buf); }
+    if (blk_mode == 3) { return ahci_write_sector(lba, buf); }
     if (blk_mode == 1) { return ata_write_sector(lba, buf); }
     return false;
 }

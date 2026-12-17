@@ -161,7 +161,7 @@ void kweb_init() {
     kw_host_len = 0;
     kweb_set_status("Ready - press Enter for FrogFind, or type a search query");
     kweb_clear_page();
-    kweb_puts("kweb 0.1.1 - FrogFind Web Browser", 11, 1);
+    kweb_puts("kweb 0.2.0 - FrogFind Web Browser", 11, 1);
     kweb_newline();
     kweb_puts("Type a URL OR any search term in the bar above and press Enter!", 15, 0);
     kweb_newline();
@@ -321,6 +321,26 @@ void kweb_handle_tag(u8* body, int p, int blen, int* skip_blk, int* cur_col, int
     }
 }
 
+int kweb_decode_entity(u8* body, int i, int blen, u8* out_ch) {
+    if (i + 5 < blen && body[i + 1] == (u8)110 && body[i + 2] == (u8)98 && body[i + 3] == (u8)115 && body[i + 4] == (u8)112 && body[i + 5] == (u8)59) {
+        *out_ch = (u8)32; return 6;
+    }
+    if (i + 4 < blen && body[i + 1] == (u8)97 && body[i + 2] == (u8)109 && body[i + 3] == (u8)112 && body[i + 4] == (u8)59) {
+        *out_ch = (u8)38; return 5;
+    }
+    if (i + 5 < blen && body[i + 1] == (u8)113 && body[i + 2] == (u8)117 && body[i + 3] == (u8)111 && body[i + 4] == (u8)116 && body[i + 5] == (u8)59) {
+        *out_ch = (u8)34; return 6;
+    }
+    if (i + 3 < blen && body[i + 1] == (u8)108 && body[i + 2] == (u8)116 && body[i + 3] == (u8)59) {
+        *out_ch = (u8)60; return 4;
+    }
+    if (i + 3 < blen && body[i + 1] == (u8)103 && body[i + 2] == (u8)116 && body[i + 3] == (u8)59) {
+        *out_ch = (u8)62; return 4;
+    }
+    *out_ch = (u8)38;
+    return 1;
+}
+
 void kweb_parse_html(u8* body, int blen) {
     kweb_clear_page();
     let in_tag = 0;
@@ -341,11 +361,15 @@ void kweb_parse_html(u8* body, int blen) {
             in_tag = 0;
         }
         if (ch != (u8)60 && ch != (u8)62 && in_tag == 0 && skip_blk == 0) {
+            let adv = 1;
+            if (ch == (u8)38) { adv = kweb_decode_entity(body, i, blen, &ch); }
             let is_ws = (ch == (u8)10 || ch == (u8)13 || ch == (u8)9 || ch == (u8)32);
             if (is_ws && last_sp == 0) { kweb_putc((u8)32, cur_col, cur_kind); last_sp = 1; }
             if (!is_ws) { kweb_putc(ch, cur_col, cur_kind); last_sp = 0; }
+            i = i + adv;
+        } else {
+            i = i + 1;
         }
-        i = i + 1;
     }
     k_warn_limit("kweb_html");
 }

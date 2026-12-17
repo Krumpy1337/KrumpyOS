@@ -191,6 +191,38 @@ u64 sys_brk_impl(u64 req) {
     return proc_brk_cur;
 }
 
+u64 sys_gui_dispatch(int n, u64 a1, u64 a2, u64 a3) {
+    if (n == 200) {
+        if (fb_active == 0) { return (u64)0; }
+        return ((u64)fb_w << (u64)16) | (u64)fb_h;
+    }
+    if (n == 201) {
+        if (fb_active == 0) { return (u64)0; }
+        let x = (int)((a1 >> (u64)16) & (u64)0xFFFF);
+        let y = (int)(a1 & (u64)0xFFFF);
+        let w = (int)((a2 >> (u64)16) & (u64)0xFFFF);
+        let h = (int)(a2 & (u64)0xFFFF);
+        fb_back_rect(x, y, w, h, (u32)a3);
+        fb_present_rect(x, y, w, h);
+        return (u64)0;
+    }
+    if (n == 202) {
+        if (fb_active == 0) { return (u64)0; }
+        let x = (int)((a1 >> (u64)16) & (u64)0xFFFF);
+        let y = (int)(a1 & (u64)0xFFFF);
+        fb_back_text(x, y, (char*)a2, (u32)a3, 1);
+        fb_present_rect(x, y, fb_w - x, 12);
+        return (u64)0;
+    }
+    if (n == 203) {
+        xhci_poll_kbd();
+        vmmouse_poll();
+        let ch = (u64)kbd_ring_pop();
+        return ch | ((u64)(mouse_btns & 7) << (u64)8) | ((u64)(mouse_x & 0xFFFF) << (u64)16) | ((u64)(mouse_y & 0xFFFF) << (u64)32);
+    }
+    return (u64)0 - (u64)1;
+}
+
 u64 syscall_dispatch(u64 num, u64 a1, u64 a2, u64 a3) {
     let n = (int)num;
     if (n == 0) { return sys_read_fd((int)a1, (u8*)a2, (int)a3); }
@@ -210,6 +242,7 @@ u64 syscall_dispatch(u64 num, u64 a1, u64 a2, u64 a3) {
     if (n == 24) { pause(); return (u64)0; }
     if (n == 39) { return (u64)proc_pid[proc_cur]; }
     if (n == 100) { return pit_ticks; }
+    if (n >= 200 && n <= 203) { return sys_gui_dispatch(n, a1, a2, a3); }
     if (n == 257) { return sys_openat_impl((u8*)a2, (int)a3); }
     if (n == 60 || n == 231) {
         proc_exit[proc_cur] = (int)a1;

@@ -113,6 +113,39 @@ void cmd_env() {
     con_puts("WM=kwm\nREPO=10.0.0.73 (pkg.krumpy.xyz)\n");
 }
 
+void spk_beep(int freq, int ticks) {
+    if (freq < 40) { freq = 440; }
+    if (freq > 8000) { freq = 8000; }
+    let div = 1193180 / freq;
+    outb((u16)0x43, (u8)0xB6);
+    outb((u16)0x42, (u8)(div & 0xFF));
+    outb((u16)0x42, (u8)((div >> 8) & 0xFF));
+    let tmp = (int)inb((u16)0x61);
+    outb((u16)0x61, (u8)(tmp | 3));
+    let t0 = pit_ticks;
+    let steps = 0;
+    while (steps < limit_poll_spins()) {
+        steps = steps + 1;
+        if (pit_ticks - t0 >= (u64)ticks) {
+            outb((u16)0x61, (u8)(tmp & 0xFC));
+            return;
+        }
+        hlt();
+    }
+    outb((u16)0x61, (u8)(tmp & 0xFC));
+    k_warn_limit("spk_beep");
+}
+
+void cmd_beep(u8* args, int len) {
+    let freq = 440;
+    if (len > 0) {
+        let nxt = 0;
+        let v = app_parse_int(args, len, 0, &nxt);
+        if (v >= 40) { freq = v; }
+    }
+    spk_beep(freq, 15);
+}
+
 void cmd_cal() {
     vga_set_color(11, 0);
     con_puts("    kOS 0.2.0 clock\n");
