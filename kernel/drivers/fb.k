@@ -16,6 +16,8 @@ static int fb_cols;
 static int fb_rows;
 static int fb_col;
 static int fb_row;
+static u32 fb_cur_save[160];
+static int fb_cur_saved;
 
 void fb_back_row(u32* bb, int row_off, int w, u32 col) {
     let pcol = fb_px(col);
@@ -226,6 +228,70 @@ void fb_front_cursor(int x, int y) {
     fb_fill_rect(x + 2, y + 3, 2, 7, (u32)0x00FFFFFF);
     fb_fill_rect(x + 4, y + 5, 2, 4, (u32)0x00FFFFFF);
     fb_fill_rect(x + 6, y + 7, 1, 2, (u32)0x00FFFFFF);
+}
+
+void fb_cur_save_row(u32* bb, int x, int y, int r) {
+    let c = 0;
+    let sc = 0;
+    while (sc < limit_procs()) {
+        sc = sc + 1;
+        if (c >= 10) { return; }
+        fb_cur_save[r * 10 + c] = bb[(y + r) * fb_w + x + c];
+        c = c + 1;
+    }
+    k_warn_limit("fb_cs_r");
+}
+
+void fb_cur_rest_row(u32* bb, int x, int y, int r) {
+    let c = 0;
+    let sc = 0;
+    while (sc < limit_procs()) {
+        sc = sc + 1;
+        if (c >= 10) { return; }
+        bb[(y + r) * fb_w + x + c] = fb_cur_save[r * 10 + c];
+        c = c + 1;
+    }
+    k_warn_limit("fb_cr_r");
+}
+
+void fb_back_cursor_save(int x, int y) {
+    fb_cur_saved = 0;
+    if (fb_active == 0 || x < 0 || y < 0 || x + 10 > fb_w || y + 16 > fb_h) { return; }
+    let bb = (u32*)FB_BACKBUF_ADDR;
+    let r = 0;
+    let sr = 0;
+    while (sr < limit_procs()) {
+        sr = sr + 1;
+        if (r >= 16) {
+            fb_cur_saved = 1;
+            fb_back_rect(x, y, 2, 14, (u32)0x00000000);
+            fb_back_rect(x + 2, y + 2, 2, 10, (u32)0x00000000);
+            fb_back_rect(x + 4, y + 4, 2, 7, (u32)0x00000000);
+            fb_back_rect(x + 6, y + 6, 2, 4, (u32)0x00000000);
+            fb_back_rect(x + 1, y + 2, 1, 10, (u32)0x00FFFFFF);
+            fb_back_rect(x + 2, y + 3, 2, 7, (u32)0x00FFFFFF);
+            fb_back_rect(x + 4, y + 5, 2, 4, (u32)0x00FFFFFF);
+            fb_back_rect(x + 6, y + 7, 1, 2, (u32)0x00FFFFFF);
+            return;
+        }
+        fb_cur_save_row(bb, x, y, r);
+        r = r + 1;
+    }
+    k_warn_limit("fb_cur_save");
+}
+
+void fb_back_cursor_restore(int x, int y) {
+    if (fb_cur_saved == 0 || fb_active == 0 || x < 0 || y < 0 || x + 10 > fb_w || y + 16 > fb_h) { return; }
+    let bb = (u32*)FB_BACKBUF_ADDR;
+    let r = 0;
+    let sr = 0;
+    while (sr < limit_procs()) {
+        sr = sr + 1;
+        if (r >= 16) { fb_cur_saved = 0; return; }
+        fb_cur_rest_row(bb, x, y, r);
+        r = r + 1;
+    }
+    k_warn_limit("fb_cur_rest");
 }
 
 void fb_present() {

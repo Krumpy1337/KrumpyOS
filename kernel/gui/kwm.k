@@ -315,10 +315,11 @@ void kwm_render() {
         if (i >= KWM_MAX_WINS) {
             kwm_draw_dropdown();
             if (kwm_rmenu != 0) { kwm_draw_rmenu(); }
-            fb_present();
             kwm_cur_x = mouse_x;
             kwm_cur_y = mouse_y;
-            fb_front_cursor(kwm_cur_x, kwm_cur_y);
+            fb_back_cursor_save(kwm_cur_x, kwm_cur_y);
+            fb_present();
+            fb_back_cursor_restore(kwm_cur_x, kwm_cur_y);
             return;
         }
         kwm_draw_win(kwm_z[i]);
@@ -355,10 +356,28 @@ void kwm_draw_outline(int x, int y, int w, int h) {
 
 void kwm_move_cursor() {
     if (mouse_x == kwm_cur_x && mouse_y == kwm_cur_y) { return; }
-    fb_present_rect(kwm_cur_x, kwm_cur_y, 10, 16);
-    kwm_cur_x = mouse_x;
-    kwm_cur_y = mouse_y;
-    fb_front_cursor(kwm_cur_x, kwm_cur_y);
+    let ox = kwm_cur_x;
+    let oy = kwm_cur_y;
+    let nx = mouse_x;
+    let ny = mouse_y;
+    let x0 = ox;
+    if (nx < x0) { x0 = nx; }
+    let y0 = oy;
+    if (ny < y0) { y0 = ny; }
+    let x1 = ox + 10;
+    if (nx + 10 > x1) { x1 = nx + 10; }
+    let y1 = oy + 16;
+    if (ny + 16 > y1) { y1 = ny + 16; }
+    fb_back_cursor_save(nx, ny);
+    if (x1 - x0 <= 96 && y1 - y0 <= 96) {
+        fb_present_rect(x0, y0, x1 - x0, y1 - y0);
+    } else {
+        fb_present_rect(ox, oy, 10, 16);
+        fb_present_rect(nx, ny, 10, 16);
+    }
+    fb_back_cursor_restore(nx, ny);
+    kwm_cur_x = nx;
+    kwm_cur_y = ny;
 }
 
 void kwm_toggle_max(int idx) {
