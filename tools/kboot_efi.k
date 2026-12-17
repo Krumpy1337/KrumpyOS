@@ -42,12 +42,14 @@ void efi_copy(u8* dst, u8* src, int len) {
 }
 
 void efi_zero(u8* dst, int len) {
+    let q = (u64*)dst;
+    let nq = (len + 7) / 8;
     let i = 0;
     let steps = 0;
-    while (steps < 4194304) {
+    while (steps < 2097152) {
         steps = steps + 1;
-        if (i >= len) { return; }
-        dst[i] = (u8)0;
+        if (i >= nq) { return; }
+        q[i] = (u64)0;
         i = i + 1;
     }
 }
@@ -140,7 +142,7 @@ bool efi_load_kernel(u64 img_handle, u64* bs, u64* con_out) {
         return false;
     }
     let file = (u64*)file_ptr;
-    let sz = (u64)393216;
+    let sz = (u64)524288;
     let dst = (u8*)0x00010000;
     if (call_fn(file[4], file_ptr, (u64)&sz, (u64)dst) != (u64)0) { return false; }
     let cl = call_fn(file[2], file_ptr);
@@ -149,11 +151,7 @@ bool efi_load_kernel(u64 img_handle, u64* bs, u64* con_out) {
         efi_puts(con_out, "kboot-efi: invalid ELF\r\n");
         return false;
     }
-    // Load PT_LOAD[0] (.text), PT_LOAD[1] (.rodata), zero PT_LOAD[2] (.bss)
-    efi_copy((u8*)elf_u32(dst, 60), (u8*)((int)dst + elf_u32(dst, 56)), elf_u32(dst, 68));
-    efi_copy((u8*)elf_u32(dst, 92), (u8*)((int)dst + elf_u32(dst, 88)), elf_u32(dst, 100));
-    efi_zero((u8*)elf_u32(dst, 124), elf_u32(dst, 136));
-    efi_puts(con_out, "kboot-efi: loaded kcore.elf -> 0x100000\r\n");
+    efi_puts(con_out, "kboot-efi: read kcore.elf -> 0x10000\r\n");
     return true;
 }
 
@@ -161,7 +159,7 @@ int main(u64 image_handle, u64 st_ptr) {
     let st = (u64*)st_ptr;
     let con_out = (u64*)st[8];
     let bs = (u64*)st[12];
-    efi_puts(con_out, "kboot-efi 0.1.0 (x86_64 UEFI)\r\n");
+    efi_puts(con_out, "kboot-efi 0.2.0 (x86_64 UEFI)\r\n");
     efi_setup_gop(bs, con_out);
     if (!efi_load_kernel(image_handle, bs, con_out)) {
         return 1;
@@ -178,7 +176,11 @@ int main(u64 image_handle, u64 st_ptr) {
         r2 = call_fn(bs[29], image_handle, map_key);
     }
     assert(r1 >= (u64)0 && r2 >= (u64)0);
-    // Jump directly into kcore's 64-bit Long Mode landing stub (0x1010CA)
+    // Copy PT_LOAD[0..1] and zero PT_LOAD[2] (.bss) AFTER ExitBootServices
+    let dst = (u8*)0x00010000;
+    efi_copy((u8*)elf_u32(dst, 60), (u8*)((int)dst + elf_u32(dst, 56)), elf_u32(dst, 68));
+    efi_copy((u8*)elf_u32(dst, 92), (u8*)((int)dst + elf_u32(dst, 88)), elf_u32(dst, 100));
+    efi_zero((u8*)elf_u32(dst, 124), elf_u32(dst, 136));
     let rc = call_fn((u64)0x001010CA);
     return (int)rc;
 }
