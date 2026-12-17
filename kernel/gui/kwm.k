@@ -571,19 +571,38 @@ void kwm_handle_mouse() {
     }
 }
 
+void kwm_set_win(int i, int open, int x, int y, int w, int h) {
+    kwm_wopen[i] = open;
+    kwm_wmin[i] = 0;
+    kwm_wmax[i] = 0;
+    kwm_wws[i] = 0;
+    kwm_wx[i] = x;
+    kwm_wy[i] = y;
+    kwm_ww[i] = w;
+    kwm_wh[i] = h;
+    kwm_z[i] = 7 - i;
+}
+
 void kwm_init_windows() {
-    kwm_ws = 0; kwm_bg_col = (u32)0x009FB6D1;
+    kwm_ws = 0;
+    kwm_bg_col = (u32)0x009FB6D1;
     kwm_load_conf();
-    kwm_wopen[0] = 1; kwm_wmin[0] = 0; kwm_wmax[0] = 0; kwm_wws[0] = 0; kwm_wx[0] = 86; kwm_wy[0] = 48; kwm_ww[0] = 560; kwm_wh[0] = 320;
-    kwm_wopen[1] = 1; kwm_wmin[1] = 0; kwm_wmax[1] = 0; kwm_wws[1] = 0; kwm_wx[1] = 668; kwm_wy[1] = 48; kwm_ww[1] = 344; kwm_wh[1] = 232;
-    kwm_wopen[2] = 0; kwm_wmin[2] = 0; kwm_wmax[2] = 0; kwm_wws[2] = 0; kwm_wx[2] = 140; kwm_wy[2] = 100; kwm_ww[2] = 420; kwm_wh[2] = 320;
-    kwm_wopen[3] = 0; kwm_wmin[3] = 0; kwm_wmax[3] = 0; kwm_wws[3] = 0; kwm_wx[3] = 700; kwm_wy[3] = 300; kwm_ww[3] = 206; kwm_wh[3] = 228;
-    kwm_wopen[4] = 0; kwm_wmin[4] = 0; kwm_wmax[4] = 0; kwm_wws[4] = 0; kwm_wx[4] = 110; kwm_wy[4] = 64; kwm_ww[4] = 640; kwm_wh[4] = 430;
-    kwm_wopen[5] = 0; kwm_wmin[5] = 0; kwm_wmax[5] = 0; kwm_wws[5] = 0; kwm_wx[5] = 320; kwm_wy[5] = 180; kwm_ww[5] = 360; kwm_wh[5] = 210;
-    kwm_wopen[6] = 0; kwm_wmin[6] = 0; kwm_wmax[6] = 0; kwm_wws[6] = 0; kwm_wx[6] = 260; kwm_wy[6] = 120; kwm_ww[6] = 400; kwm_wh[6] = 256;
-    kwm_wopen[7] = 0; kwm_wmin[7] = 0; kwm_wmax[7] = 0; kwm_wws[7] = 0; kwm_wx[7] = 280; kwm_wy[7] = 100; kwm_ww[7] = 370; kwm_wh[7] = 320;
-    kwm_z[0] = 7; kwm_z[1] = 6; kwm_z[2] = 5; kwm_z[3] = 4; kwm_z[4] = 3; kwm_z[5] = 2; kwm_z[6] = 1; kwm_z[7] = 0;
-    kwm_focus = 0; kwm_drag = -1; kwm_resize = -1; kwm_outline_on = 0; kwm_rmenu = 0; kwm_dd_type = 0; kwm_prev_btn = 0; kwm_quit = 0;
+    kwm_set_win(0, 1, 86, 48, 560, 320);
+    kwm_set_win(1, 1, 668, 48, 344, 232);
+    kwm_set_win(2, 0, 140, 100, 420, 320);
+    kwm_set_win(3, 0, 700, 300, 206, 228);
+    kwm_set_win(4, 0, 110, 64, 640, 430);
+    kwm_set_win(5, 0, 320, 180, 360, 210);
+    kwm_set_win(6, 0, 260, 120, 400, 256);
+    kwm_set_win(7, 0, 280, 100, 370, 320);
+    kwm_focus = 0;
+    kwm_drag = -1;
+    kwm_resize = -1;
+    kwm_outline_on = 0;
+    kwm_rmenu = 0;
+    kwm_dd_type = 0;
+    kwm_prev_btn = 0;
+    kwm_quit = 0;
     kwm_last_sec = pit_ticks / (u64)100;
 }
 
