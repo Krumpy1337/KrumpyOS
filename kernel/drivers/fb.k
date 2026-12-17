@@ -1,6 +1,6 @@
 const VBE_INDEX = 0x01CE;
 const VBE_DATA = 0x01CF;
-const FB_BACKBUF_ADDR = 0x00800000;
+const FB_BACKBUF_ADDR = 0x01000000;
 
 static u32* fb_ptr;
 static u64 fb_phys;
