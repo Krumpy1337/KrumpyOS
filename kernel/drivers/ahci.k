@@ -71,12 +71,14 @@ bool ahci_issue_cmd(int ata_cmd, int lba, int is_write) {
     ahci_ctbl[0] = (u8)0x27;
     ahci_ctbl[1] = (u8)0x80;
     ahci_ctbl[2] = (u8)ata_cmd;
-    ahci_ctbl[4] = (u8)(lba & 0xFF);
-    ahci_ctbl[5] = (u8)((lba >> 8) & 0xFF);
-    ahci_ctbl[6] = (u8)((lba >> 16) & 0xFF);
-    ahci_ctbl[7] = (u8)0x40;
-    ahci_ctbl[8] = (u8)((lba >> 24) & 0xFF);
-    ahci_ctbl[12] = (u8)1;
+    if (ata_cmd != 0xEC) {
+        ahci_ctbl[4] = (u8)(lba & 0xFF);
+        ahci_ctbl[5] = (u8)((lba >> 8) & 0xFF);
+        ahci_ctbl[6] = (u8)((lba >> 16) & 0xFF);
+        ahci_ctbl[7] = (u8)0x40;
+        ahci_ctbl[8] = (u8)((lba >> 24) & 0xFF);
+        ahci_ctbl[12] = (u8)1;
+    }
 
     mfence();
     ahci_wr(pb, 0x38, (u32)1);

@@ -387,6 +387,11 @@ void kfs_init() {
         kfs_load_all();
         return;
     }
+    if (blk_mode != 2) {
+        kfs_mounted = 0;
+        vfs_init();
+        return;
+    }
     kfs3_format();
     vfs_init();
     kfs_sync_all();
