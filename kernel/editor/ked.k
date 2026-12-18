@@ -1,6 +1,8 @@
 static u8 kvi_buf[4096];
 static int kvi_len;
 static int kvi_cur;
+static int kvi_active;
+static int kvi_view_rows;
 static int kvi_mode;
 static int kvi_dirty;
 static u8 kvi_cmd[32];
@@ -170,6 +172,24 @@ void kvi_draw_status(u8* name, int nlen) {
     }
 }
 
+void kvi_pad_rows(int used_rows) {
+    let target = kvi_view_rows;
+    if (con_kterm_capture == 0 || target < 8) { target = 22; }
+    let need = target - 2 - used_rows;
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_line_bytes()) {
+        steps = steps + 1;
+        if (i >= need) { return; }
+        con_putc((u8)10);
+        vga_set_color(0x07);
+        con_putc((u8)126);
+        vga_set_color(0x0F);
+        i = i + 1;
+    }
+    k_warn_limit("kvi_pad");
+}
+
 void kvi_render(u8* name, int nlen) {
     if (con_kterm_capture != 0) { kterm_clear(); }
     else { vga_clear(); }
@@ -181,6 +201,7 @@ void kvi_render(u8* name, int nlen) {
         steps = steps + 1;
         if (i >= kvi_len) {
             if (kvi_cur == kvi_len) { vga_set_color(0x0D); con_putc((u8)95); vga_set_color(0x0F); }
+            kvi_pad_rows(ln);
             kvi_draw_status(name, nlen);
             if (con_kterm_capture != 0) { kwm_redraw_kterm_now(); }
             return;
@@ -263,11 +284,13 @@ void cmd_kvi(u8* name, int nlen) {
     kvi_mode = 0;
     kvi_clen = 0;
     kvi_dirty = 0;
+    kvi_active = 1;
     let done = false;
     let steps = 0;
     while (steps < limit_k_steps()) {
         steps = steps + 1;
         if (done) {
+            kvi_active = 0;
             if (con_kterm_capture != 0) { kterm_clear(); }
             else { vga_clear(); }
             return;
@@ -276,4 +299,5 @@ void cmd_kvi(u8* name, int nlen) {
         done = kvi_step(con_getc());
     }
     k_warn_limit("cmd_kvi");
+    kvi_active = 0;
 }

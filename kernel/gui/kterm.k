@@ -498,8 +498,11 @@ void kterm_draw_scrollbar(int x, int y, int w, int h, int vis_rows) {
 
 void kterm_draw(int x, int y, int w, int h) {
     fb_back_rect(x + 2, y + 40, w - 18, h - 50, (u32)0x00101218);
-    let vis_rows = (h - 70) / 12;
+    let pad = 70;
+    if (kvi_active != 0) { pad = 54; }
+    let vis_rows = (h - pad) / 12;
     if (vis_rows < 3) { vis_rows = 3; }
+    kvi_view_rows = (h - 54) / 12;
     let vis_cols = (w - 30) / 8;
     if (vis_cols < 12) { vis_cols = 12; }
     kterm_draw_scrollbar(x, y, w, h, vis_rows);
@@ -511,7 +514,7 @@ void kterm_draw(int x, int y, int w, int h) {
     while (steps < limit_line_bytes()) {
         steps = steps + 1;
         if (r >= vis_rows) {
-            kterm_draw_prompt(x, y + 46 + vis_rows * 12, vis_cols);
+            if (kvi_active == 0) { kterm_draw_prompt(x, y + 46 + vis_rows * 12, vis_cols); }
             return;
         }
         let buf_r = start_row + r;
