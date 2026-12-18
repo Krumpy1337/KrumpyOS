@@ -76,7 +76,11 @@ void kfm_draw_inspector(int x, int y, int w, int h, int slot) {
     } else {
         fb_back_text(x + 16, y + 24, "DOC", (u32)0x00114488, 1);
     }
-    let _nx = kterm_draw_str_px(x + 54, y + 14, ramfs_name_ptr(slot), ramfs_nlen[slot], (u32)0x00141414);
+    let nl = ramfs_nlen[slot];
+    let max_nl = (w - 60) / 8;
+    if (max_nl < 1) { max_nl = 1; }
+    if (nl > max_nl) { nl = max_nl; }
+    let _nx = kterm_draw_str_px(x + 54, y + 14, ramfs_name_ptr(slot), nl, (u32)0x00141414);
     fb_back_text(x + 54, y + 30, "kfs3 file", (u32)0x00555555, 1);
     fb_back_rect(x + 6, y + 54, w - 12, 1, (u32)0x00C0BCB8);
     let data = ramfs_slot_ptr(slot);
@@ -107,7 +111,11 @@ void kfm_draw_row(int x, int y, int w, int idx) {
     let fg = (u32)0x00181A20;
     if (idx == kfm_sel) { bg = (u32)0x00222222; fg = (u32)0x00FFFFFF; }
     fb_back_rect(x + 2, y, w - 4, 16, bg);
-    let _nx = kterm_draw_str_px(x + 6, y + 4, ramfs_name_ptr(slot), ramfs_nlen[slot], fg);
+    let nl = ramfs_nlen[slot];
+    let max_nl = (w - 10) / 8;
+    if (max_nl < 1) { max_nl = 1; }
+    if (nl > max_nl) { nl = max_nl; }
+    let _nx = kterm_draw_str_px(x + 6, y + 4, ramfs_name_ptr(slot), nl, fg);
 }
 
 void kfm_draw(int x, int y, int w, int h) {

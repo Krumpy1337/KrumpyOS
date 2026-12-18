@@ -186,7 +186,7 @@ void kweb_init() {
 int kweb_find_char(u8* u, int len, u8 target) {
     let i = 0;
     let steps = 0;
-    while (steps < limit_line_bytes()) {
+    while (steps < limit_ramfs_scan()) {
         steps = steps + 1;
         if (i >= len) { return -1; }
         if (u[i] == target) { return i; }
@@ -220,7 +220,7 @@ int kweb_copy_attr_val(u8* body, int start, int blen, u8* out, int cap) {
     if (q == (u8)34 || q == (u8)39) { p = p + 1; } else { q = (u8)32; }
     let n = 0;
     let steps = 0;
-    while (steps < limit_line_bytes()) {
+    while (steps < limit_ramfs_scan()) {
         steps = steps + 1;
         if (p >= blen || n >= cap - 1) { return n; }
         let c = body[p];
@@ -513,6 +513,11 @@ void kweb_submit_form() {
 }
 
 void kweb_follow_href(u8* href, int hlen) {
+    if (hlen <= 0 || href[0] == (u8)35) { return; }
+    if (buf_starts_with(href, hlen, "javascript:") || buf_starts_with(href, hlen, "mailto:")) { return; }
+    let hash = kweb_find_char(href, hlen, (u8)35);
+    if (hash >= 0) { hlen = hash; }
+    if (hlen <= 0) { return; }
     if (buf_starts_with(href, hlen, "http://") || buf_starts_with(href, hlen, "https://")) {
         let l = hlen;
         if (l > 250) { l = 250; }

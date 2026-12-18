@@ -88,11 +88,11 @@ bool tcp_connect(u8* ip, int port) {
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (pit_ticks - t0 > (u64)250) {
+        if (pit_ticks - t0 > (u64)150) {
             con_puts("http: SYN-ACK timeout\n");
             return false;
         }
-        if (pit_ticks - t0 > (u64)100 && retried == 0) {
+        if (pit_ticks - t0 > (u64)60 && retried == 0) {
             retried = 1;
             let _r = tcp_send_seg(0x02, net_tx, 0);
         }
@@ -193,8 +193,11 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
     let steps = 0;
     while (steps < limit_poll_spins()) {
         steps = steps + 1;
-        if (done || pit_ticks - t0 > (u64)600) { return http_len; }
-        if (http_len > 0 && pit_ticks - last_rx > (u64)70) { return http_len; }
+        if (done || pit_ticks - t0 > (u64)300) { return http_len; }
+        if (http_len > 0 && pit_ticks - last_rx > (u64)45) { return http_len; }
+        xhci_poll_kbd();
+        vmmouse_poll();
+        if (kbd_ring_pop() == (u8)27) { return http_len; }
         done = http_handle_pkt();
         if (http_len != prev_len) {
             prev_len = http_len;

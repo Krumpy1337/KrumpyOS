@@ -253,16 +253,29 @@ void kfs_read_dir_sec(int sec_idx, int base_slot) {
         if (i >= 8) { return; }
         let s = base_slot + i;
         let off = i * 64;
-        ramfs_used[s] = kfs_get_u32(off);
-        ramfs_nlen[s] = kfs_get_u32(off + 4);
-        ramfs_dlen[s] = kfs_get_u32(off + 8);
+        let u = kfs_get_u32(off);
+        let nl = kfs_get_u32(off + 4);
+        let dl = kfs_get_u32(off + 8);
         let flags = kfs_get_u32(off + 12);
-        ramfs_isdir[s] = flags & 1;
-        let m = (flags >> 8) & 511;
-        if (m == 0) { if (ramfs_isdir[s] != 0) { m = 493; } else { m = 420; } }
-        ramfs_mode[s] = m;
-        kfs3_slot_cl[s] = kfs_get_u32(off + 16);
-        buf_copy(ramfs_name_ptr(s), (u8*)((int)kfs_sec + off + 20), 44);
+        let cl = kfs_get_u32(off + 16);
+        if (u != 1 || nl <= 0 || nl > 43 || dl < 0 || dl > RAMFS_SLOT_BYTES) {
+            ramfs_used[s] = 0;
+            ramfs_nlen[s] = 0;
+            ramfs_dlen[s] = 0;
+            ramfs_isdir[s] = 0;
+            kfs3_slot_cl[s] = 0;
+        } else {
+            ramfs_used[s] = 1;
+            ramfs_nlen[s] = nl;
+            ramfs_dlen[s] = dl;
+            ramfs_isdir[s] = flags & 1;
+            let m = (flags >> 8) & 511;
+            if (m == 0 && ramfs_isdir[s] != 0) { m = 493; }
+            if (m == 0) { m = 420; }
+            ramfs_mode[s] = m;
+            kfs3_slot_cl[s] = cl;
+            buf_copy(ramfs_name_ptr(s), (u8*)((int)kfs_sec + off + 20), 44);
+        }
         i = i + 1;
     }
     k_warn_limit("kfs_read_dir");
