@@ -2,19 +2,19 @@ const QEMU_EXIT_PORT = 0xF4;
 
 void cmd_help() {
     vga_set_color(11, 0); con_puts("Files:   "); vga_set_color(15, 0);
-    con_puts("ls tree pwd cd mkdir cat touch write ked rm cp mv wc head grep hexdump\n");
+    con_puts("ls tree pwd cd mkdir cat touch write ked rm cp mv wc head grep hexdump chmod\n");
     vga_set_color(13, 0); con_puts("System:  "); vga_set_color(15, 0);
-    con_puts("kfetch htop ps df free mem uptime cpuinfo lspci uname env whoami su hostname\n");
+    con_puts("kfetch htop ps df free mem uptime cpuinfo lspci uname env whoami id su sudo hostname date\n");
     vga_set_color(10, 0); con_puts("Network: "); vga_set_color(15, 0);
     con_puts("ifconfig dhcp ping curl kpkg (repo|update|upgrade|list|install|remove)\n");
     vga_set_color(14, 0); con_puts("Apps:    "); vga_set_color(15, 0);
-    con_puts("echo calc cal history which k (run|lex) exec elftest kinstall ksvc\n");
+    con_puts("echo calc cal beep history which k (run|lex) kc exec elftest kinstall ksvc\n");
     vga_set_color(11, 0); con_puts("Desktop: "); vga_set_color(15, 0);
     con_puts("kwm [1080p|1024] res scale clear reboot poweroff\n");
 }
 
 void cmd_uname() {
-    con_puts("kOS 0.2.0 (kcore x86_64)\n");
+    kfetch_print_file_line("/etc/version", "kOS");
 }
 
 void cmd_cpuinfo() {

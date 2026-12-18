@@ -20,6 +20,9 @@ bool ksh_exec_coreutils(u8* line, int len) {
     if (buf_starts_with(line, len, "head ")) { cmd_head((u8*)((int)line + 5), len - 5); return true; }
     if (buf_starts_with(line, len, "grep ")) { cmd_grep((u8*)((int)line + 5), len - 5); return true; }
     if (buf_starts_with(line, len, "su ")) { cmd_su((u8*)((int)line + 3), len - 3); return true; }
+    if (buf_eq(line, len, "su")) { cmd_su((u8*)"root", 4); return true; }
+    if (buf_eq(line, len, "sudo")) { con_puts("usage: sudo <command>\n"); return true; }
+    if (buf_eq(line, len, "chmod")) { con_puts("usage: chmod <mode|+x|-x> <file>\n"); return true; }
     if (buf_starts_with(line, len, "hostname ")) { cmd_set_hostname((u8*)((int)line + 9), len - 9); return true; }
     if (buf_starts_with(line, len, "calc ")) { cmd_calc((u8*)((int)line + 5), len - 5); return true; }
     if (buf_starts_with(line, len, "hexdump ")) { cmd_hexdump((u8*)((int)line + 8), len - 8); return true; }
