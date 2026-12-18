@@ -32,6 +32,7 @@ bool ksh_exec_coreutils(u8* line, int len) {
     if (buf_eq(line, len, "env")) { cmd_env(); return true; }
     if (buf_starts_with(line, len, "beep ")) { cmd_beep((u8*)((int)line + 5), len - 5); return true; }
     if (buf_eq(line, len, "beep")) { cmd_beep(line, 0); return true; }
+    if (buf_eq(line, len, "date")) { cmd_date(); return true; }
     if (buf_eq(line, len, "cal")) { cmd_cal(); return true; }
     if (buf_eq(line, len, "echo")) { con_putc((u8)10); return true; }
     if (buf_eq(line, len, "df")) { cmd_df(); return true; }

@@ -146,9 +146,45 @@ void cmd_beep(u8* args, int len) {
     spk_beep(freq, 15);
 }
 
+int rtc_read_reg(int reg) {
+    outb((u16)0x70, (u8)(reg & 0x7F));
+    return (int)inb((u16)0x71);
+}
+
+int rtc_decode(int raw, int is_bin) {
+    if (is_bin != 0) { return raw; }
+    return (raw & 15) + ((raw >> 4) * 10);
+}
+
+int rtc_is_bin() {
+    return (rtc_read_reg(0x0B) & 4) != 0;
+}
+
+int rtc_sec() { return rtc_decode(rtc_read_reg(0x00), rtc_is_bin()); }
+int rtc_min() { return rtc_decode(rtc_read_reg(0x02), rtc_is_bin()); }
+int rtc_hour() { return rtc_decode(rtc_read_reg(0x04) & 0x7F, rtc_is_bin()); }
+int rtc_day() { return rtc_decode(rtc_read_reg(0x07), rtc_is_bin()); }
+int rtc_month() { return rtc_decode(rtc_read_reg(0x08), rtc_is_bin()); }
+int rtc_year() { return 2000 + rtc_decode(rtc_read_reg(0x09), rtc_is_bin()); }
+
+void con_put_2d(int v) {
+    if (v < 10) { con_putc((u8)48); }
+    con_put_u64((u64)v);
+}
+
+void cmd_date() {
+    con_put_u64((u64)rtc_year()); con_putc((u8)45);
+    con_put_2d(rtc_month()); con_putc((u8)45);
+    con_put_2d(rtc_day()); con_putc((u8)32);
+    con_put_2d(rtc_hour()); con_putc((u8)58);
+    con_put_2d(rtc_min()); con_putc((u8)58);
+    con_put_2d(rtc_sec());
+    con_puts(" UTC\n");
+}
+
 void cmd_cal() {
     vga_set_color(11, 0);
-    con_puts("    kOS 0.2.0 clock\n");
+    con_puts("  "); cmd_date();
     vga_set_color(13, 0);
     con_puts("Su Mo Tu We Th Fr Sa\n");
     vga_set_color(15, 0);

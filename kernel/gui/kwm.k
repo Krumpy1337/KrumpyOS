@@ -161,12 +161,11 @@ void kwm_draw_clip() {
 
 void kwm_draw_clock_tile() {
     let dx = fb_w - 66;
-    let secs = (int)(pit_ticks / (u64)100);
-    let mins = (secs / 60) % 100;
-    let rem = secs % 60;
-    kwm_clk[0] = (u8)(48 + mins / 10); kwm_clk[1] = (u8)(48 + mins % 10);
+    let hr = rtc_hour();
+    let mn = rtc_min();
+    kwm_clk[0] = (u8)(48 + hr / 10); kwm_clk[1] = (u8)(48 + hr % 10);
     kwm_clk[2] = (u8)58;
-    kwm_clk[3] = (u8)(48 + rem / 10); kwm_clk[4] = (u8)(48 + rem % 10);
+    kwm_clk[3] = (u8)(48 + mn / 10); kwm_clk[4] = (u8)(48 + mn % 10);
     kwm_bevel(dx, 10, 56, 48, (u32)0x00D8D4D0);
     fb_back_rect(dx + 5, 15, 46, 20, (u32)0x0014181C);
     let _cx = kterm_draw_str_px(dx + 8, 21, kwm_clk, 5, (u32)0x005BCEFA);
@@ -175,8 +174,9 @@ void kwm_draw_clock_tile() {
 
 void kwm_update_clock_only() {
     kwm_draw_clock_tile();
+    fb_back_cursor_save(kwm_cur_x, kwm_cur_y);
     fb_present_rect(fb_w - 68, 8, 60, 52);
-    fb_front_cursor(kwm_cur_x, kwm_cur_y);
+    fb_back_cursor_restore(kwm_cur_x, kwm_cur_y);
 }
 
 void kwm_draw_dockapps() {
@@ -184,7 +184,7 @@ void kwm_draw_dockapps() {
     kwm_draw_clock_tile();
     kwm_bevel(dx, 64, 56, 48, (u32)0x00D8D4D0);
     fb_back_rect(dx + 5, 69, 46, 20, (u32)0x0014181C);
-    let used_bar = ((pmm_used_frames * 4) * 42) / 1048576;
+    let used_bar = (pmm_used_frames * 42) / PMM_TOTAL_FRAMES;
     if (used_bar < 4) { used_bar = 4; }
     fb_back_rect(dx + 7, 73, used_bar, 6, (u32)0x00F5A9B8);
     if (vnet_ready != 0) { fb_back_rect(dx + 7, 82, 8, 5, (u32)0x0055EE88); }
