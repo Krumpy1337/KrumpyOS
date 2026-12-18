@@ -499,6 +499,55 @@ void kwm_click_win_body(int idx, int x, int y, int w, int h, int mx, int my) {
     }
 }
 
+void kwm_anim_zoom(int x0, int y0, int w0, int h0, int x1, int y1, int w1, int h1) {
+    let f = 1;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (f > 4) { kwm_erase_outline(); return; }
+        let cx = x0 + ((x1 - x0) * f) / 4;
+        let cy = y0 + ((y1 - y0) * f) / 4;
+        let cw = w0 + ((w1 - w0) * f) / 4;
+        let ch = h0 + ((h1 - h0) * f) / 4;
+        kwm_draw_outline(cx, cy, cw, ch);
+        xhci_sleep_ticks(1);
+        f = f + 1;
+    }
+    k_warn_limit("kwm_zoom");
+}
+
+void kwm_boot_splash() {
+    let bg = kwm_bg_col;
+    if (bg == (u32)0) { bg = (u32)0x009FB6D1; }
+    fb_back_rect(0, 0, fb_w, fb_h, bg);
+    let w = 320;
+    let h = 110;
+    let x = (fb_w - w) / 2;
+    let y = (fb_h - h) / 2;
+    fb_back_rect(x + 4, y + 4, w, h, (u32)0x004A5A70);
+    fb_back_rect(x, y, w, h, (u32)0x00EAE6E2);
+    fb_back_rect(x, y, w, 20, (u32)0x00222222);
+    fb_back_outline(x, y, w, h, (u32)0x00111111);
+    fb_back_text(x + 10, y + 6, "kOS 0.2.0 - Workspace", (u32)0x00FFFFFF, 1);
+    fb_back_text(x + 20, y + 36, "Starting Window Maker...", (u32)0x00141414, 1);
+    fb_back_rect(x + 20, y + 62, w - 40, 14, (u32)0x00FFFFFF);
+    fb_back_outline(x + 20, y + 62, w - 40, 14, (u32)0x00444444);
+    fb_present();
+    let p = 1;
+    let steps = 0;
+    while (steps < limit_swatch()) {
+        steps = steps + 1;
+        if (p > 8) { return; }
+        let pw = ((w - 44) * p) / 8;
+        fb_back_rect(x + 22, y + 64, pw, 10, (u32)0x002255AA);
+        fb_back_rect(x + 22, y + 64, pw, 3, (u32)0x005BCEFA);
+        fb_present_rect(x + 20, y + 62, w - 40, 14);
+        xhci_sleep_ticks(2);
+        p = p + 1;
+    }
+    k_warn_limit("kwm_splash");
+}
+
 bool kwm_try_win_click(int idx, int mx, int my) {
     if (kwm_wopen[idx] == 0 || kwm_wmin[idx] != 0 || kwm_wws[idx] != kwm_ws) { return false; }
     let x = kwm_wx[idx];
@@ -508,8 +557,8 @@ bool kwm_try_win_click(int idx, int mx, int my) {
     if (mx < x || mx >= x + w || my < y || my >= y + h) { return false; }
     kwm_raise(idx);
     if (my < y + 22) {
-        if (mx < x + 22) { kwm_wmin[idx] = 1; return true; }
-        if (mx >= x + w - 20) { kwm_wopen[idx] = 0; return true; }
+        if (mx < x + 22) { kwm_anim_zoom(x, y, w, h, 12, fb_h - 62, 60, 46); kwm_wmin[idx] = 1; return true; }
+        if (mx >= x + w - 20) { kwm_anim_zoom(x, y, w, h, x + w / 2 - 20, y + h / 2 - 12, 40, 24); kwm_wopen[idx] = 0; return true; }
         if (mx >= x + w - 38) { kwm_toggle_max(idx); return true; }
         kwm_drag = idx; kwm_dox = mx - x; kwm_doy = my - y; return true;
     }
@@ -685,6 +734,7 @@ void kwm_run(int w, int h) {
     kcalc_gui_init();
     kinst_gui_init();
     kwm_init_windows();
+    kwm_boot_splash();
     kwm_full_dirty = 1;
     mouse_dirty = 0;
     let steps = 0;

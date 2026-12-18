@@ -18,6 +18,12 @@ static int fb_col;
 static int fb_row;
 static u32 fb_cur_save[160];
 static int fb_cur_saved;
+static int fb_load_active;
+static int fb_load_x;
+static int fb_load_y;
+static int fb_load_w;
+static u64 fb_load_last;
+static int fb_load_phase;
 
 void fb_back_row(u32* bb, int row_off, int w, u32 col) {
     let pcol = fb_px(col);
@@ -292,6 +298,17 @@ void fb_back_cursor_restore(int x, int y) {
         r = r + 1;
     }
     k_warn_limit("fb_cur_rest");
+}
+
+void fb_loading_pulse() {
+    if (fb_load_active == 0 || fb_active == 0 || fb_load_w < 32) { return; }
+    if (pit_ticks - fb_load_last < (u64)4) { return; }
+    fb_load_last = pit_ticks;
+    fb_load_phase = (fb_load_phase + 14) % (fb_load_w - 28);
+    fb_back_rect(fb_load_x, fb_load_y, fb_load_w, 4, (u32)0x00D8D4D0);
+    fb_back_rect(fb_load_x + fb_load_phase, fb_load_y, 28, 4, (u32)0x002255AA);
+    fb_back_rect(fb_load_x + fb_load_phase + 6, fb_load_y + 1, 16, 2, (u32)0x005BCEFA);
+    fb_present_rect(fb_load_x, fb_load_y, fb_load_w, 4);
 }
 
 void fb_present() {

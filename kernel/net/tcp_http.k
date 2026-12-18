@@ -103,6 +103,9 @@ bool tcp_connect(u8* ip, int port) {
             return tcp_send_seg(0x10, net_tx, 0);
         }
         if (n >= 42) { net_reply_arp_if_req(n); }
+        xhci_poll_kbd();
+        vmmouse_poll();
+        fb_loading_pulse();
         hlt();
     }
     k_warn_limit("tcp_connect");
@@ -197,6 +200,7 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
         if (http_len > 0 && pit_ticks - last_rx > (u64)45) { return http_len; }
         xhci_poll_kbd();
         vmmouse_poll();
+        fb_loading_pulse();
         if (kbd_ring_pop() == (u8)27) { return http_len; }
         done = http_handle_pkt();
         if (http_len != prev_len) {

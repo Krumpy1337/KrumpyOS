@@ -19,6 +19,9 @@ static int kw_row;
 static int kw_col;
 static int kw_scroll;
 static int kw_wrap_cols;
+static int kw_win_x;
+static int kw_win_y;
+static int kw_win_w;
 static u8 kw_host[64];
 static int kw_host_len;
 static u8 kw_path[256];
@@ -477,6 +480,12 @@ void kweb_navigate_nohist() {
         buf_copy(kw_inp_val, kw_url, kw_url_len);
         kweb_build_query_url((u8*)"frogfind.com", 12, (u8*)"/", 1, (u8*)"q", 1, kw_inp_val, kw_url_len);
     }
+    fb_load_x = kw_win_x + 8;
+    fb_load_y = kw_win_y + 86;
+    fb_load_w = kw_win_w - 28;
+    fb_load_phase = 0;
+    fb_load_last = (u64)0;
+    if (kw_win_w > 80) { fb_load_active = 1; fb_loading_pulse(); }
     let n = kweb_fetch_once();
     if (n > 12 && http_buf[9] == (u8)51 && (http_buf[11] == (u8)49 || http_buf[11] == (u8)50)) {
         let ll = http_find_location(http_buf, n, kw_loc_buf, 250);
@@ -486,6 +495,7 @@ void kweb_navigate_nohist() {
             n = kweb_fetch_once();
         }
     }
+    fb_load_active = 0;
     if (n <= 0) {
         kweb_set_status("Error: fetch failed (check network/host)");
         kweb_clear_page();
@@ -707,6 +717,7 @@ void kweb_draw_scrollbar(int sx, int y, int vh, int vis_rows) {
 }
 
 void kweb_draw(int x, int y, int w, int h) {
+    kw_win_x = x; kw_win_y = y; kw_win_w = w;
     kwm_bevel(x + 8, y + 44, 22, 20, (u32)0x00D8D4D0);
     fb_back_text(x + 15, y + 50, "<", (u32)0x00141414, 1);
     kwm_bevel(x + 32, y + 44, 22, 20, (u32)0x00D8D4D0);
