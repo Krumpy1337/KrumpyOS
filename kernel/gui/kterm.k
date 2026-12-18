@@ -25,6 +25,24 @@ void kterm_clear_row(int r) {
     k_warn_limit("kterm_clr_row");
 }
 
+void kterm_scroll_by(int delta) {
+    kt_scroll_off = kt_scroll_off + delta;
+    if (kt_scroll_off < 0) { kt_scroll_off = 0; }
+    if (kt_scroll_off > kt_row) { kt_scroll_off = kt_row; }
+}
+
+void kterm_drag_scroll(int y, int h, int my) {
+    let top = y + 54;
+    let bot = y + h - 24;
+    let track = bot - top;
+    if (track < 16 || kt_row <= 0) { return; }
+    let rel = my - top;
+    if (rel < 0) { rel = 0; }
+    if (rel > track) { rel = track; }
+    kt_scroll_off = kt_row - (rel * kt_row) / track;
+    if (kt_scroll_off < 0) { kt_scroll_off = 0; }
+}
+
 void kterm_clear() {
     let r = 0;
     let steps = 0;

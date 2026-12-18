@@ -517,6 +517,9 @@ void xhci_handle_mouse_evt() {
     if (dx >= 128) { dx = dx - 256; }
     let dy = (int)xhci_ms_buf[2];
     if (dy >= 128) { dy = dy - 256; }
+    let dz = (int)xhci_ms_buf[3];
+    if (dz >= 128) { dz = dz - 256; }
+    if (dz != 0) { mouse_wheel = mouse_wheel + dz; }
     xhci_tap_track(btns, dx, dy);
     let spd = mouse_speed;
     if (spd < 1) { spd = 2; }

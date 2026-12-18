@@ -1,6 +1,7 @@
 static int mouse_x;
 static int mouse_y;
 static int mouse_btns;
+static int mouse_wheel;
 static int mouse_dirty;
 static int mouse_ready;
 static int mouse_cycle;
@@ -82,6 +83,9 @@ bool vmmouse_read_one() {
     if ((st & 0x20) != 0) { b = b | 1; }
     if ((st & 0x10) != 0) { b = b | 2; }
     if ((st & 0x08) != 0) { b = b | 4; }
+    let dz = (int)(vmm_out[3] & (u32)0xFF);
+    if (dz >= 128) { dz = dz - 256; }
+    if (dz != 0) { mouse_wheel = mouse_wheel + dz; }
     mouse_btns = b;
     vmmouse_seen = 1;
     mouse_dirty = 1;
@@ -147,6 +151,7 @@ void mouse_init() {
     mouse_x = 512;
     mouse_y = 384;
     mouse_btns = 0;
+    mouse_wheel = 0;
     mouse_dirty = 1;
     mouse_cycle = 0;
     mouse_speed = 2;

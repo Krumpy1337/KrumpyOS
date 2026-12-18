@@ -17,6 +17,7 @@ static int kwm_ws;
 static int kwm_focus;
 static int kwm_drag;
 static int kwm_resize;
+static int kwm_sbar_win;
 static int kwm_dox;
 static int kwm_doy;
 static int kwm_ox_prev;
@@ -520,6 +521,16 @@ bool kwm_try_win_click(int idx, int mx, int my) {
         if (mx < x + 114) { kwm_dd_type = 2; kwm_dd_win = idx; kwm_dd_x = x + 52; kwm_dd_y = y + 40; return true; }
         return true;
     }
+    if (idx == 0 && mx >= x + w - 16 && my >= y + 54 && my < y + h - 24) {
+        kwm_sbar_win = 0;
+        kterm_drag_scroll(y, h, my);
+        return true;
+    }
+    if (idx == 4 && mx >= x + w - 18 && my >= y + 106 && my < y + h - 42) {
+        kwm_sbar_win = 4;
+        kweb_drag_scroll(y, h, my);
+        return true;
+    }
     kwm_click_win_body(idx, x, y, w, h, mx, my);
     return true;
 }
@@ -536,7 +547,32 @@ void kwm_click_windows(int mx, int my) {
     k_warn_limit("kwm_cwin");
 }
 
+void kwm_handle_wheel() {
+    if (mouse_wheel == 0) { return; }
+    let w = mouse_wheel;
+    mouse_wheel = 0;
+    if (kwm_focus == 4 && kwm_wopen[4] != 0) {
+        let vr = (kwm_wh[4] - 116) / 16;
+        if (vr < 3) { vr = 3; }
+        kweb_scroll_by(w * 3, vr);
+        kwm_full_dirty = 1;
+        return;
+    }
+    if (kwm_focus == 0 && kwm_wopen[0] != 0) {
+        kterm_scroll_by(0 - w * 3);
+        kwm_full_dirty = 1;
+        return;
+    }
+    if (kwm_focus == 2 && kwm_wopen[2] != 0) {
+        kfm_scroll = kfm_scroll + w * 2;
+        if (kfm_scroll < 0) { kfm_scroll = 0; }
+        if (kfm_scroll >= kfm_cnt && kfm_cnt > 0) { kfm_scroll = kfm_cnt - 1; }
+        kwm_full_dirty = 1;
+    }
+}
+
 void kwm_handle_mouse() {
+    kwm_handle_wheel();
     let ldown = mouse_btns & 1;
     let rdown = mouse_btns & 2;
     let lclick = ldown != 0 && (kwm_prev_btn & 1) == 0;
@@ -556,6 +592,11 @@ void kwm_handle_mouse() {
         }
         if (mouse_x >= fb_w - 66 && mouse_y >= 64 && mouse_y < 492) { kwm_click_dock(mouse_x, mouse_y); return; }
         kwm_click_windows(mouse_x, mouse_y);
+        return;
+    }
+    if (ldown != 0 && kwm_sbar_win >= 0) {
+        if (kwm_sbar_win == 4) { kweb_drag_scroll(kwm_wy[4], kwm_wh[4], mouse_y); kwm_full_dirty = 1; }
+        if (kwm_sbar_win == 0) { kterm_drag_scroll(kwm_wy[0], kwm_wh[0], mouse_y); kwm_full_dirty = 1; }
         return;
     }
     if (ldown != 0 && kwm_drag >= 0) {
@@ -586,7 +627,7 @@ void kwm_handle_mouse() {
             kwm_outline_on = 0;
             kwm_full_dirty = 1;
         }
-        kwm_drag = -1; kwm_resize = -1;
+        kwm_drag = -1; kwm_resize = -1; kwm_sbar_win = -1;
     }
 }
 
@@ -617,6 +658,7 @@ void kwm_init_windows() {
     kwm_focus = 0;
     kwm_drag = -1;
     kwm_resize = -1;
+    kwm_sbar_win = -1;
     kwm_outline_on = 0;
     kwm_rmenu = 0;
     kwm_dd_type = 0;
