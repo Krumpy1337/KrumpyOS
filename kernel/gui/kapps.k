@@ -354,11 +354,67 @@ void kcalc_gui_click(int x, int y, int mx, int my) {
     }
 }
 
+int fb_draw_digits_px(int px, int py, int val, int div, u32 fg) {
+    let cur = val;
+    let d = div;
+    let x = px;
+    let steps = 0;
+    while (steps < limit_u64_digits()) {
+        steps += 1;
+        if (d == 0) { return x; }
+        let dig = cur / d;
+        fb_back_char(x, py, (u8)(48 + dig), fg, 1);
+        cur -= dig * d;
+        d = d / 10;
+        x += 8;
+    }
+    k_warn_limit("fb_digs_px");
+    return x;
+}
+
+int fb_draw_int_px(int px, int py, int val, u32 fg) {
+    let v = val;
+    let x = px;
+    if (v < 0) {
+        fb_back_char(x, py, (u8)45, fg, 1);
+        x += 8;
+        v = 0 - v;
+    }
+    if (v == 0) {
+        fb_back_char(x, py, (u8)48, fg, 1);
+        return x + 8;
+    }
+    let div = 1;
+    let steps = 0;
+    while (steps < limit_u64_digits()) {
+        steps += 1;
+        if (v / div < 10) { return fb_draw_digits_px(x, py, v, div, fg); }
+        div *= 10;
+    }
+    k_warn_limit("fb_int_px");
+    return x;
+}
+
+void fb_draw_ram_ratio(int px, int py, int used_mb, int tot_mb, char* suffix, u32 fg) {
+    let x = fb_draw_int_px(px, py, used_mb, fg);
+    fb_back_char(x, py, (u8)47, fg, 1);
+    x = fb_draw_int_px(x + 8, py, tot_mb, fg);
+    fb_back_text(x, py, suffix, fg, 1);
+}
+
 void kmon_draw(int x, int y, int w, int h) {
-    let used_mib = (pmm_used_frames * 4) / 1024;
-    let ram_bar = (used_mib * (w - 40)) / 1024;
+    let tot_frames = pmm_hw_frames;
+    if (tot_frames <= 0) { tot_frames = PMM_TOTAL_FRAMES; }
+    let used_mb = (pmm_used_frames * 4) / 1024;
+    let tot_mb = (tot_frames * 4) / 1024;
+    if (tot_mb <= 0) { tot_mb = 1024; }
+    let max_bar = w - 32;
+    if (max_bar < 6) { max_bar = 6; }
+    let ram_bar = (used_mb * max_bar) / tot_mb;
     if (ram_bar < 6) { ram_bar = 6; }
-    fb_back_text(x + 14, y + 50, "RAM Usage (1024 MiB / 1 GiB)", (u32)0x00141414, 1);
+    if (ram_bar > max_bar) { ram_bar = max_bar; }
+    fb_back_text(x + 14, y + 50, "RAM Usage (", (u32)0x00141414, 1);
+    fb_draw_ram_ratio(x + 102, y + 50, used_mb, tot_mb, "MB)", (u32)0x00141414);
     fb_back_rect(x + 14, y + 64, w - 28, 16, (u32)0x00181A20);
     fb_back_rect(x + 16, y + 66, ram_bar, 12, (u32)0x005BCEFA);
     fb_back_text(x + 14, y + 92, "Network Interface", (u32)0x00141414, 1);

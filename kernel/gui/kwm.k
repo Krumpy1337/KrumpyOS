@@ -119,7 +119,13 @@ void kwm_draw_info_win() {
     fb_back_text(x + 78, y + 54, "kOS 0.2.0", (u32)0x00141414, 2);
     fb_back_text(x + 78, y + 76, "Kernel: kcore x86_64", (u32)0x00444444, 1);
     fb_back_text(x + 78, y + 92, "WM: kwm (Window Maker)", (u32)0x00444444, 1);
-    fb_back_text(x + 16, y + 132, "Memory : 1024 MiB (1 GiB)", (u32)0x00222222, 1);
+    let tot_frames = pmm_hw_frames;
+    if (tot_frames <= 0) { tot_frames = PMM_TOTAL_FRAMES; }
+    let used_mb = (pmm_used_frames * 4) / 1024;
+    let tot_mb = (tot_frames * 4) / 1024;
+    if (tot_mb <= 0) { tot_mb = 1024; }
+    fb_back_text(x + 16, y + 132, "Memory : ", (u32)0x00222222, 1);
+    fb_draw_ram_ratio(x + 88, y + 132, used_mb, tot_mb, "MB", (u32)0x00222222);
     fb_back_text(x + 16, y + 148, "Disk   : kfs3 (32 GiB+ cluster FS)", (u32)0x00222222, 1);
     fb_back_text(x + 16, y + 164, "Repo   : pkg.krumpy.xyz", (u32)0x00222222, 1);
     kwm_bevel(x + 16, y + 184, 96, 22, (u32)0x00D4C4CC);
@@ -185,8 +191,11 @@ void kwm_draw_dockapps() {
     kwm_draw_clock_tile();
     kwm_bevel(dx, 64, 56, 48, (u32)0x00D8D4D0);
     fb_back_rect(dx + 5, 69, 46, 20, (u32)0x0014181C);
-    let used_bar = (pmm_used_frames * 42) / PMM_TOTAL_FRAMES;
+    let tot_frames = pmm_hw_frames;
+    if (tot_frames <= 0) { tot_frames = PMM_TOTAL_FRAMES; }
+    let used_bar = (pmm_used_frames * 42) / tot_frames;
     if (used_bar < 4) { used_bar = 4; }
+    if (used_bar > 42) { used_bar = 42; }
     fb_back_rect(dx + 7, 73, used_bar, 6, (u32)0x00F5A9B8);
     if (vnet_ready != 0) { fb_back_rect(dx + 7, 82, 8, 5, (u32)0x0055EE88); }
     else { fb_back_rect(dx + 7, 82, 8, 5, (u32)0x00CC4444); }
