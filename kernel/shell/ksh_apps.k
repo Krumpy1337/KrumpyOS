@@ -21,6 +21,7 @@ void app_put_bar(int used, int total, int width, int fg) {
 }
 
 void cmd_htop() {
+    arch_tick_poll();
     let used_mib = (pmm_used_frames * 4) / 1024;
     let files = 0;
     let i = 0;
@@ -277,6 +278,7 @@ void spk_beep(int freq, int ticks) {
             outb((u16)0x61, (u8)(tmp & 0xFC));
             return;
         }
+        arch_tick_poll();
         hlt();
     }
     outb((u16)0x61, (u8)(tmp & 0xFC));

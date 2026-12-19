@@ -1,6 +1,6 @@
 void kboot_draw_menu(int secs_left) {
     vga_clear();
-    con_puts("kboot 0.2.0 - kOS (kcore x86_64)\n");
+    con_puts("kboot 0.2.0 - kOS (kcore "); con_puts(arch_name()); con_puts(")\n");
     con_puts("==========================================\n\n");
     con_puts("  > [1] kOS 0.2.0 Desktop (kwm)  [default]\n");
     con_puts("    [2] kOS 0.2.0 Text Mode (ksh)\n");

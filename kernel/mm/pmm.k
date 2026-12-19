@@ -34,7 +34,7 @@ void pmm_mark_free(int frame) {
 void pmm_init() {
     pmm_used_frames = 0;
     pmm_hw_frames = PMM_TOTAL_FRAMES;
-    let bi = (u64*)0x00009000;
+    let bi = (u64*)arch_bootinfo_addr();
     if (bi[0] == (u64)0x4B424931 && bi[7] >= (u64)8192) {
         pmm_hw_frames = (int)bi[7];
     }
@@ -87,7 +87,7 @@ u64 pmm_alloc_frame() {
             if (b >= 0) {
                 let frame = w * 64 + b;
                 pmm_mark_used(frame);
-                return (u64)(frame * PMM_FRAME_SIZE);
+                return arch_ram_base() + (u64)(frame * PMM_FRAME_SIZE);
             }
         }
         w += 1;
@@ -98,7 +98,8 @@ u64 pmm_alloc_frame() {
 
 void pmm_free_frame(u64 phys_addr) {
     assert((phys_addr & (u64)0xFFF) == (u64)0);
-    let frame = (int)(phys_addr / (u64)PMM_FRAME_SIZE);
+    if (phys_addr < arch_ram_base()) { return; }
+    let frame = (int)((phys_addr - arch_ram_base()) / (u64)PMM_FRAME_SIZE);
     if (frame < PMM_RESERVED_FRAMES || frame >= PMM_TOTAL_FRAMES) {
         return;
     }

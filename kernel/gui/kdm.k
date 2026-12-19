@@ -47,7 +47,8 @@ void kdm_render() {
     fb_back_rect(x + 18, y + 40, 44, 44, (u32)0x00141414);
     fb_back_text(x + 27, y + 54, "K", (u32)0x00FFFFFF, 2);
     fb_back_text(x + 76, y + 44, "Welcome to kOS", (u32)0x00141414, 2);
-    fb_back_text(x + 76, y + 68, "kcore kernel x86_64", (u32)0x00555555, 1);
+    fb_back_text(x + 76, y + 68, "kcore kernel", (u32)0x00555555, 1);
+    fb_back_text(x + 180, y + 68, arch_name(), (u32)0x00555555, 1);
     fb_back_text(x + 18, y + 102, "Username:", (u32)0x00222222, 1);
     fb_back_rect(x + 18, y + 116, w - 36, 22, (u32)0x00FFFFFF);
     let uc = (u32)0x00666666;

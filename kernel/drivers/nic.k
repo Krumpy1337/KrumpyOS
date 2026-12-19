@@ -15,13 +15,13 @@ static int rtl_tx_cur;
 
 u32 e1k_rd(int reg) {
     assert(e1k_mmio != (u64)0 && reg >= 0);
-    let p = (u32*)(e1k_mmio + (u64)reg);
+    let p = (volatile u32*)(e1k_mmio + (u64)reg);
     return *p;
 }
 
 void e1k_wr(int reg, u32 val) {
     assert(e1k_mmio != (u64)0 && reg >= 0);
-    let p = (u32*)(e1k_mmio + (u64)reg);
+    let p = (volatile u32*)(e1k_mmio + (u64)reg);
     *p = val;
 }
 
@@ -107,6 +107,7 @@ bool e1k_send(u8* frame, int len) {
         if (pit_ticks - t0 > (u64)100) { return false; }
         mfence();
         if (((int)e1k_tx_desc[off + 12] & 1) != 0) { return true; }
+        arch_tick_poll();
         hlt();
     }
     k_warn_limit("e1k_send");
@@ -248,6 +249,7 @@ bool vnet_send(u8* frame, int len) {
 
 int vnet_recv(u8* out_frame) {
     assert(nic_type >= 0 && nic_type <= 3);
+    arch_tick_poll();
     if (nic_type == 1) { return vnet_hw_recv(out_frame); }
     if (nic_type == 2) { return e1k_recv(out_frame); }
     if (nic_type == 3) { return rtl_recv(out_frame); }

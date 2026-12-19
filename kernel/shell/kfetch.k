@@ -71,15 +71,9 @@ void cmd_kfetch() {
     kfetch_print_file_line("/etc/version", "kOS");
     kfetch_logo_part(0x0F, "  ####      ", 0x0D, "Clock: ");
     cmd_date();
-    let sig = (int)cpuid_eax((u32)1);
-    let fam = ((sig >> 8) & 15) + ((sig >> 20) & 255);
-    let mod = ((sig >> 4) & 15) | (((sig >> 16) & 15) << 4);
     kfetch_logo_part(0x0D, "  ## ##     ", 0x0F, "CPU: ");
-    con_puts("x86_64 fam="); con_put_u64((u64)fam);
-    con_puts(" mod="); con_put_u64((u64)mod);
-    con_puts(" step="); con_put_u64((u64)(sig & 15));
-    con_putc((u8)10);
-    kfetch_logo_part(0x0D, "  ##  ##    ", 0x0D, "CR3: ");
+    arch_print_cpu();
+    kfetch_logo_part(0x0D, "  ##  ##    ", 0x0D, "MMU: ");
     con_put_hex(read_cr3());
     con_putc((u8)10);
     let tot_kib = pmm_hw_frames * 4;

@@ -456,9 +456,9 @@ void vfs_init() {
     vfs_reset_cwd();
     vfs_seed();
     vfs_seed_default("/src/hello.c", "#include <stdio.h>\n\nint main() {\n    int i = 0;\n    while (i < 3) {\n        printf(\"Hello from C on kOS!\\n\");\n        i++;\n    }\n    return 0;\n}\n");
-    vfs_seed_default("/etc/motd", "kOS 0.2.0 (kcore x86_64)\n");
+    vfs_seed_default("/etc/motd", arch_version_line());
     vfs_seed_default("/etc/hostname", "kos\n");
-    vfs_seed_default("/etc/version", "kOS 0.2.0 (kcore x86_64)\n");
+    vfs_seed_default("/etc/version", arch_version_line());
     vfs_seed_default("/etc/kpkg.conf", "10.0.0.73\n");
     vfs_seed_default("/bin/kwm", "kwm 0.2.0 Window Maker desktop for kOS\n");
     vfs_seed_default("/bin/kterm", "kterm 0.2.0 bash-style color terminal\n");

@@ -43,6 +43,7 @@ static int xhci_last_evt_cc;
 
 u32 xhci_rd32(u64 base, int off) {
     assert(base != (u64)0 && off >= 0);
+    arch_tick_poll();
     let p = (volatile u32*)(base + (u64)off);
     return *p;
 }
@@ -134,6 +135,7 @@ int xhci_poll_event(int want_type) {
             xhci_wr64(xhci_rt, 0x38, erdp);
             if (etype == want_type) { return xhci_last_evt_cc; }
         }
+        arch_tick_poll();
         pause();
     }
     k_warn_limit("xhci_evt");
@@ -384,6 +386,7 @@ void xhci_sleep_ticks(int ticks) {
     while (steps < limit_poll_spins()) {
         steps += 1;
         if (pit_ticks - t0 >= (u64)ticks) { return; }
+        arch_tick_poll();
         hlt();
     }
     k_warn_limit("xhci_slp");
@@ -555,6 +558,7 @@ void xhci_handle_mouse_evt() {
 }
 
 void xhci_poll_kbd() {
+    arch_tick_poll();
     if (xhci_ready == 0 || (xhci_kbd_slot <= 0 && xhci_ms_slot <= 0)) { return; }
     assert(xhci_evt_idx >= 0 && xhci_evt_idx < 64);
     assert(xhci_evt_cyc == 0 || xhci_evt_cyc == 1);

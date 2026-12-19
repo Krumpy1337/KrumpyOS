@@ -162,3 +162,52 @@ void arch_gdt_syscall_init() {
     wrmsr((u32)MSR_FMASK, (u64)0x200);
     gdt_ready = 1;
 }
+
+u64 arch_bootinfo_addr() { return (u64)0x00009000; }
+u64 arch_backbuf_addr() { return (u64)0x01000000; }
+u64 arch_ram_base() { return (u64)0; }
+char* arch_name() { return "x86_64"; }
+char* arch_version_line() { return "kOS 0.2.0 (kcore x86_64)\n"; }
+
+void arch_tick_poll() {
+}
+
+void arch_poweroff() {
+    outb((u16)0xF4, (u8)0x10);
+    cli();
+    hlt();
+}
+
+void arch_reboot() {
+    outb((u16)0x64, (u8)0xFE);
+    hlt();
+}
+
+void arch_print_cpu() {
+    let sig = (int)cpuid_eax((u32)1);
+    let fam = ((sig >> 8) & 15) + ((sig >> 20) & 255);
+    let mod = ((sig >> 4) & 15) | (((sig >> 16) & 15) << 4);
+    con_puts("x86_64 fam="); con_put_u64((u64)fam);
+    con_puts(" mod="); con_put_u64((u64)mod);
+    con_puts(" step="); con_put_u64((u64)(sig & 15));
+    con_putc((u8)10);
+}
+
+const PCI_CFG_ADDR = 0xCF8;
+const PCI_CFG_DATA = 0xCFC;
+
+u32 pci_read32(int bus, int dev, int fn, int off) {
+    assert(bus >= 0 && bus < 256 && dev >= 0 && dev < 32);
+    assert(fn >= 0 && fn < 8 && off >= 0 && off < 256);
+    let addr = 0x80000000 | (bus << 16) | (dev << 11) | (fn << 8) | (off & 0xFC);
+    outl((u16)PCI_CFG_ADDR, (u32)addr);
+    return inl((u16)PCI_CFG_DATA);
+}
+
+void pci_write32(int bus, int dev, int fn, int off, u32 val) {
+    assert(bus >= 0 && bus < 256 && dev >= 0 && dev < 32);
+    assert(fn >= 0 && fn < 8 && off >= 0 && off < 256);
+    let addr = 0x80000000 | (bus << 16) | (dev << 11) | (fn << 8) | (off & 0xFC);
+    outl((u16)PCI_CFG_ADDR, (u32)addr);
+    outl((u16)PCI_CFG_DATA, val);
+}

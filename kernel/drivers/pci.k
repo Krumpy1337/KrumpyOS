@@ -1,22 +1,3 @@
-const PCI_CFG_ADDR = 0xCF8;
-const PCI_CFG_DATA = 0xCFC;
-
-u32 pci_read32(int bus, int dev, int fn, int off) {
-    assert(bus >= 0 && bus < 256 && dev >= 0 && dev < 32);
-    assert(fn >= 0 && fn < 8 && off >= 0 && off < 256);
-    let addr = 0x80000000 | (bus << 16) | (dev << 11) | (fn << 8) | (off & 0xFC);
-    outl((u16)PCI_CFG_ADDR, (u32)addr);
-    return inl((u16)PCI_CFG_DATA);
-}
-
-void pci_write32(int bus, int dev, int fn, int off, u32 val) {
-    assert(bus >= 0 && bus < 256 && dev >= 0 && dev < 32);
-    assert(fn >= 0 && fn < 8 && off >= 0 && off < 256);
-    let addr = 0x80000000 | (bus << 16) | (dev << 11) | (fn << 8) | (off & 0xFC);
-    outl((u16)PCI_CFG_ADDR, (u32)addr);
-    outl((u16)PCI_CFG_DATA, val);
-}
-
 int pci_scan_bus_io(int bus, int want_vendor, int want_device) {
     assert(bus >= 0 && bus < 256);
     let dev = 0;

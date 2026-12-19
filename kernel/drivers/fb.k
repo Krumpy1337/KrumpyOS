@@ -56,7 +56,7 @@ void fb_back_rect(int x, int y, int w, int h, u32 col) {
     if (x0 + rw > fb_w) { rw = fb_w - x0; }
     if (y0 + rh > fb_h) { rh = fb_h - y0; }
     if (rw <= 0 || rh <= 0) { return; }
-    let bb = (u32*)FB_BACKBUF_ADDR;
+    let bb = (u32*)arch_backbuf_addr();
     let dy = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
@@ -218,7 +218,7 @@ void fb_present_rect(int x, int y, int w, int h) {
     if (x0 + rw > fb_w) { rw = fb_w - x0; }
     if (y0 + rh > fb_h) { rh = fb_h - y0; }
     if (rw <= 0 || rh <= 0) { return; }
-    let src = (u32*)FB_BACKBUF_ADDR;
+    let src = (u32*)arch_backbuf_addr();
     let dy = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
@@ -273,7 +273,7 @@ void fb_cur_rest_row(u32* bb, int x, int y, int r) {
 void fb_back_cursor_save(int x, int y) {
     fb_cur_saved = 0;
     if (fb_active == 0 || x < 0 || y < 0 || x + 10 > fb_w || y + 16 > fb_h) { return; }
-    let bb = (u32*)FB_BACKBUF_ADDR;
+    let bb = (u32*)arch_backbuf_addr();
     let r = 0;
     let sr = 0;
     while (sr < limit_procs()) {
@@ -298,7 +298,7 @@ void fb_back_cursor_save(int x, int y) {
 
 void fb_back_cursor_restore(int x, int y) {
     if (fb_cur_saved == 0 || fb_active == 0 || x < 0 || y < 0 || x + 10 > fb_w || y + 16 > fb_h) { return; }
-    let bb = (u32*)FB_BACKBUF_ADDR;
+    let bb = (u32*)arch_backbuf_addr();
     let r = 0;
     let sr = 0;
     while (sr < limit_procs()) {
@@ -311,6 +311,7 @@ void fb_back_cursor_restore(int x, int y) {
 }
 
 void fb_loading_pulse() {
+    arch_tick_poll();
     if (fb_load_active == 0 || fb_active == 0 || fb_load_w < 32) { return; }
     if (pit_ticks - fb_load_last < (u64)4) { return; }
     fb_load_last = pit_ticks;
@@ -323,7 +324,7 @@ void fb_loading_pulse() {
 
 void fb_present() {
     if (fb_active == 0) { return; }
-    let src = (u32*)FB_BACKBUF_ADDR;
+    let src = (u32*)arch_backbuf_addr();
     let y = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
@@ -493,7 +494,7 @@ void fb_init_uefi_gop() {
     fb_is_gop = 0;
     fb_rgbx = 0;
     fb_hidpi = 1;
-    let bi = (u64*)0x00009000;
+    let bi = (u64*)arch_bootinfo_addr();
     if (bi[0] != (u64)0x4B424931) { return; }
     let base = bi[1];
     let rw = (int)bi[2];

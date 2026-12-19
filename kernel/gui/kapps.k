@@ -427,7 +427,8 @@ void kmon_draw(int x, int y, int w, int h) {
         fb_back_rect(x + 14, y + 106, 10, 10, (u32)0x00CC4444);
         fb_back_text(x + 30, y + 107, "eth0: offline", (u32)0x00882222, 1);
     }
-    fb_back_text(x + 14, y + 132, "OS    : kOS 0.2.0 (kcore x86_64)", (u32)0x00333333, 1);
+    fb_back_text(x + 14, y + 132, "OS    : kOS 0.2.0 (kcore)", (u32)0x00333333, 1);
+    fb_back_text(x + 190, y + 132, arch_name(), (u32)0x00333333, 1);
     fb_back_text(x + 14, y + 148, "Timer : PIT 100Hz + hlt() idle", (u32)0x00333333, 1);
     fb_back_text(x + 14, y + 164, "FS    : kfs3 (32 GiB+ cluster FS)", (u32)0x00333333, 1);
 }

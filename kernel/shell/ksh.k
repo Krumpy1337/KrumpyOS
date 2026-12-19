@@ -248,7 +248,7 @@ int ksh_console_exec(u8* line, int len) {
 void ksh_banner() {
     assert(con_redir_slot == -1);
     assert(!con_on_pty());
-    con_puts("kOS 0.2.0 (kcore x86_64)\n\n");
+    con_puts("kOS 0.2.0 (kcore "); con_puts(arch_name()); con_puts(")\n\n");
 }
 
 void ksh_reset_session() {

@@ -50,6 +50,7 @@ void ahci_stop_port(u64 pb) {
     while (steps < limit_net_poll()) {
         steps += 1;
         if ((ahci_rd(pb, 0x18) & (u32)0xC000) == (u32)0 || pit_ticks - t0 > (u64)50) { return; }
+        arch_tick_poll();
         pause();
     }
     k_warn_limit("ahci_stop");
@@ -95,6 +96,7 @@ bool ahci_issue_cmd(int ata_cmd, int lba, int is_write) {
             return (ahci_rd(pb, 0x20) & (u32)1) == (u32)0;
         }
         if (pit_ticks - t0 > (u64)100) { return false; }
+        arch_tick_poll();
         pause();
     }
     k_warn_limit("ahci_cmd");

@@ -46,7 +46,7 @@ void put_str(int off, char* s, int len) {
 void copy_in(int off, u8* src, int len) {
     let i = 0;
     let steps = 0;
-    while (steps < 524288) {
+    while (steps < 2097152) {
         steps = steps + 1;
         if (i >= len) { return; }
         img[off + i] = src[i];
@@ -194,11 +194,15 @@ void build_fat32(int elf_sz, int efi_sz) {
     dir_entry(c3 + 32, "..         ", 0x10, 0, 0);
     dir_entry(c3 + 64, "BOOT       ", 0x10, 4, 0);
 
-    // Cluster 4 (\EFI\BOOT): ., .., BOOTX64.EFI
+    // Cluster 4 (\EFI\BOOT): ., .., BOOTX64.EFI or BOOTAA64.EFI
     let c4 = data + 1024;
     dir_entry(c4, ".          ", 0x10, 4, 0);
     dir_entry(c4 + 32, "..         ", 0x10, 3, 0);
-    dir_entry(c4 + 64, "BOOTX64 EFI", 0x20, efi_start, efi_sz);
+    if ((int)efi_bin[68] == 0x64 && (int)efi_bin[69] == 0xAA) {
+        dir_entry(c4 + 64, "BOOTAA64EFI", 0x20, efi_start, efi_sz);
+    } else {
+        dir_entry(c4 + 64, "BOOTX64 EFI", 0x20, efi_start, efi_sz);
+    }
 
     // File data
     copy_in(data + 3 * 512, elf_bin, elf_sz);
@@ -210,16 +214,16 @@ int main() {
         print("usage: kboot_gpt <BOOTX64.EFI> <kcore.elf> <out.img>\n");
         return 1;
     }
-    let arena = k_rt_reserve(IMG_BYTES + 1048576);
+    let arena = k_rt_reserve(IMG_BYTES + 4194304);
     assert(arena != (u64)0);
     img = (u8*)arena;
     efi_bin = (u8*)(arena + (u64)IMG_BYTES);
-    elf_bin = (u8*)(arena + (u64)(IMG_BYTES + 524288));
+    elf_bin = (u8*)(arena + (u64)(IMG_BYTES + 2097152));
     let l1 = k_rt_argv(1, p_efi, 255);
     let l2 = k_rt_argv(2, p_elf, 255);
     let l3 = k_rt_argv(3, p_out, 255);
-    let efi_sz = k_rt_read_file(p_efi, l1, efi_bin, 524288);
-    let elf_sz = k_rt_read_file(p_elf, l2, elf_bin, 524288);
+    let efi_sz = k_rt_read_file(p_efi, l1, efi_bin, 2097152);
+    let elf_sz = k_rt_read_file(p_elf, l2, elf_bin, 2097152);
     if (efi_sz < 512 || elf_sz < 512) {
         print("kboot_gpt: failed to read input files\n");
         return 1;

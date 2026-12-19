@@ -33,6 +33,7 @@ void cmd_cpuinfo() {
 }
 
 void cmd_uptime() {
+    arch_tick_poll();
     con_puts("pit ticks  : ");
     con_put_u64(pit_ticks);
     con_puts(" (");
@@ -54,6 +55,7 @@ void cmd_mem() {
     let f = pmm_alloc_frame();
     assert(f != (u64)0);
     let test_va = (u64)0x40000000;
+    if (arch_ram_base() != (u64)0) { test_va = f; }
     assert(vmm_map_4k(test_va, f, (u64)PTE_WRITE));
     let ptr = (volatile u64*)test_va;
     ptr[0] = (u64)0xCAFEBABE12345678;
@@ -82,8 +84,7 @@ void cmd_clear() {
 
 void cmd_reboot() {
     con_puts("rebooting...\n");
-    outb((u16)0x64, (u8)0xFE);
-    hlt();
+    arch_reboot();
 }
 
 void cmd_write_file(u8* name, int nlen) {
@@ -140,7 +141,5 @@ void cmd_k_tool(u8* args, int len) {
 
 void cmd_poweroff() {
     con_puts("halted.\n");
-    outb((u16)QEMU_EXIT_PORT, (u8)0x10);
-    cli();
-    hlt();
+    arch_poweroff();
 }

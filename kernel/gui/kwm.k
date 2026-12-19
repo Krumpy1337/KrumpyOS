@@ -117,7 +117,8 @@ void kwm_draw_info_win() {
     fb_back_rect(x + 16, y + 113, 48, 3, (u32)0x00F5A9B8);
     fb_back_rect(x + 16, y + 116, 48, 3, (u32)0x005BCEFA);
     fb_back_text(x + 78, y + 54, "kOS 0.2.0", (u32)0x00141414, 2);
-    fb_back_text(x + 78, y + 76, "Kernel: kcore x86_64", (u32)0x00444444, 1);
+    fb_back_text(x + 78, y + 76, "Kernel: kcore", (u32)0x00444444, 1);
+    fb_back_text(x + 190, y + 76, arch_name(), (u32)0x00444444, 1);
     fb_back_text(x + 78, y + 92, "WM: kwm (Window Maker)", (u32)0x00444444, 1);
     let tot_frames = pmm_hw_frames;
     if (tot_frames <= 0) { tot_frames = PMM_TOTAL_FRAMES; }
