@@ -25,7 +25,7 @@ int kboot_wait_banner() {
     kboot_draw_menu(3);
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if ((int)((pit_ticks - t0) / (u64)100) >= 3) { return 1; }
         let ch = kboot_poll_key();
         if (ch == (u8)50) { return 0; }

@@ -23,10 +23,10 @@ void kdm_draw_stars(int x, int y, int count) {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_name()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= count) { return; }
         fb_back_char(x + i * 8, y, (u8)42, (u32)0x00141414, 1);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kdm_stars");
 }
@@ -91,13 +91,13 @@ void kdm_key(u8 ch) {
         return;
     }
     if (ch == (u8)8 || ch == (u8)127) {
-        if (kdm_focus == 0 && kdm_ulen > 0) { kdm_ulen = kdm_ulen - 1; }
-        if (kdm_focus == 1 && kdm_plen > 0) { kdm_plen = kdm_plen - 1; }
+        if (kdm_focus == 0 && kdm_ulen > 0) { kdm_ulen -= 1; }
+        if (kdm_focus == 1 && kdm_plen > 0) { kdm_plen -= 1; }
         return;
     }
     if (ch >= (u8)32 && ch <= (u8)126) {
-        if (kdm_focus == 0 && kdm_ulen < 28) { kdm_user[kdm_ulen] = ch; kdm_ulen = kdm_ulen + 1; }
-        if (kdm_focus == 1 && kdm_plen < 28) { kdm_pw[kdm_plen] = ch; kdm_plen = kdm_plen + 1; }
+        if (kdm_focus == 0 && kdm_ulen < 28) { kdm_user[kdm_ulen] = ch; kdm_ulen += 1; }
+        if (kdm_focus == 1 && kdm_plen < 28) { kdm_pw[kdm_plen] = ch; kdm_plen += 1; }
     }
 }
 
@@ -133,7 +133,7 @@ bool kdm_run() {
     let dirty = 1;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (kdm_done != 0) {
             if (kdm_text_mode != 0) { let ok = fb_set_mode(1024, 768, 2); assert(ok); return false; }
             return true;
@@ -220,8 +220,8 @@ void kinst_gui_key(u8 ch) {
     if (ki_g_field == 1) { dst = ki_g_rpw; cur = ki_g_rplen; }
     if (ki_g_field == 2) { dst = ki_g_user; cur = ki_g_ulen; }
     if (ki_g_field == 3) { dst = ki_g_upw; cur = ki_g_uplen; }
-    if (ch == (u8)8 || ch == (u8)127) { if (cur > 0) { cur = cur - 1; } }
-    else if (ch >= (u8)32 && ch <= (u8)126 && cur < 24) { dst[cur] = ch; cur = cur + 1; }
+    if (ch == (u8)8 || ch == (u8)127) { if (cur > 0) { cur -= 1; } }
+    else if (ch >= (u8)32 && ch <= (u8)126 && cur < 24) { dst[cur] = ch; cur += 1; }
     if (ki_g_field == 0) { ki_g_hlen = cur; }
     if (ki_g_field == 1) { ki_g_rplen = cur; }
     if (ki_g_field == 2) { ki_g_ulen = cur; }
@@ -289,8 +289,10 @@ void kset_draw(int x, int y, int w, int h) {
 }
 
 void kwm_save_conf() {
-    let id = ramfs_alloc_slot((u8*)"/etc/kwm.conf", 13);
-    if (id < 0) { return; }
+    let id = -1;
+    if (vfs_open_create((u8*)"/etc/kwm.conf", 13, &id) != VFS_OK) { return; }
+    assert(id >= 0 && id < RAMFS_MAX_FILES);
+    assert(ramfs_isdir[id] == 0 && ramfs_dlen[id] == 0);
     let p = ramfs_slot_ptr(id);
     let ti = 0;
     if (kwm_bg_col == (u32)0x003B4A5E) { ti = 1; }

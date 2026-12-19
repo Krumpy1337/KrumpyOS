@@ -3,10 +3,10 @@ int kfetch_count_files() {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= limit_ramfs_files()) { return count; }
-        if (ramfs_used[i] != 0) { count = count + 1; }
-        i = i + 1;
+        if (ramfs_used[i] != 0) { count += 1; }
+        i += 1;
     }
     k_warn_limit("kfetch_count_files");
     return count;
@@ -29,8 +29,8 @@ void kfetch_print_file_line(char* path, char* fallback) {
     }
     let p = ramfs_slot_ptr(id);
     let n = ramfs_dlen[id];
-    if (n > 0 && p[n - 1] == (u8)10) { n = n - 1; }
-    if (n > 0 && p[n - 1] == (u8)13) { n = n - 1; }
+    if (n > 0 && p[n - 1] == (u8)10) { n -= 1; }
+    if (n > 0 && p[n - 1] == (u8)13) { n -= 1; }
     con_put_buf(p, n);
     con_putc((u8)10);
 }

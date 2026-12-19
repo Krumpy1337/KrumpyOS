@@ -15,10 +15,10 @@ int kperm_find_ch(u8* s, int start, int len, u8 ch) {
     let i = start;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) { return -1; }
         if (s[i] == ch) { return i; }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kperm_fch");
     return -1;
@@ -60,14 +60,17 @@ void sys_load_passwd() {
 void sys_save_passwd() {
     let p = 0;
     buf_copy(kperm_tmp, (u8*)"root:", 5); p = 5;
-    buf_copy((u8*)((int)kperm_tmp + p), sys_root_pw, sys_root_pwlen); p = p + sys_root_pwlen;
-    kperm_tmp[p] = (u8)10; p = p + 1;
-    buf_copy((u8*)((int)kperm_tmp + p), sys_std_user, sys_std_ulen); p = p + sys_std_ulen;
-    kperm_tmp[p] = (u8)58; p = p + 1;
-    buf_copy((u8*)((int)kperm_tmp + p), sys_std_pw, sys_std_pwlen); p = p + sys_std_pwlen;
-    kperm_tmp[p] = (u8)10; p = p + 1;
-    let id = ramfs_alloc_slot((u8*)"/etc/passwd", 11);
-    if (id < 0) { return; }
+    buf_copy((u8*)((int)kperm_tmp + p), sys_root_pw, sys_root_pwlen); p += sys_root_pwlen;
+    kperm_tmp[p] = (u8)10; p += 1;
+    buf_copy((u8*)((int)kperm_tmp + p), sys_std_user, sys_std_ulen); p += sys_std_ulen;
+    kperm_tmp[p] = (u8)58; p += 1;
+    buf_copy((u8*)((int)kperm_tmp + p), sys_std_pw, sys_std_pwlen); p += sys_std_pwlen;
+    kperm_tmp[p] = (u8)10; p += 1;
+    assert(p > 0 && p <= 5 + 31 + 1 + 31 + 1 + 31 + 1);
+    let id = -1;
+    let r = vfs_open_create((u8*)"/etc/passwd", 11, &id);
+    if (r != VFS_OK) { vfs_report("passwd", (u8*)"/etc/passwd", 11, r); return; }
+    assert(id >= 0 && ramfs_isdir[id] == 0);
     buf_copy(ramfs_slot_ptr(id), kperm_tmp, p);
     ramfs_dlen[id] = p;
     ramfs_mode[id] = 384;
@@ -128,8 +131,8 @@ void cmd_chmod(u8* args, int len) {
         let _ok = kperm_is_root();
         return;
     }
-    if (buf_eq(args, sp, "+x")) { ramfs_mode[id] = ramfs_mode[id] | 73; }
-    else if (buf_eq(args, sp, "-x")) { ramfs_mode[id] = ramfs_mode[id] & 438; }
+    if (buf_eq(args, sp, "+x")) { ramfs_mode[id] |= 73; }
+    else if (buf_eq(args, sp, "-x")) { ramfs_mode[id] &= 438; }
     else {
         let oct = kperm_parse_octal(args, sp);
         if (oct < 0) { con_puts("chmod: invalid mode (use +x, -x, 755, 644)\n"); return; }

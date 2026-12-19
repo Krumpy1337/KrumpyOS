@@ -23,39 +23,44 @@ void net_set_defaults() {
 }
 
 void net_put_be16(u8* b, int off, int v) {
+    assert((u64)b != (u64)0 && off >= 0);
     b[off] = (u8)((v >> 8) & 0xFF);
     b[off + 1] = (u8)(v & 0xFF);
 }
 
 int net_get_be16(u8* b, int off) {
+    assert((u64)b != (u64)0 && off >= 0);
     return ((int)b[off] << 8) | (int)b[off + 1];
 }
 
 void net_put_be32(u8* b, int off, int v) {
+    assert((u64)b != (u64)0 && off >= 0);
     net_put_be16(b, off, (v >> 16) & 0xFFFF);
     net_put_be16(b, off + 2, v & 0xFFFF);
 }
 
 int net_checksum(u8* b, int off, int len) {
+    assert((u64)b != (u64)0 && off >= 0 && len >= 0);
     let sum = 0;
     let i = 0;
     let steps = 0;
     while (steps < limit_net_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i + 1 >= len) {
-            if (i < len) { sum = sum + ((int)b[off + i] << 8); }
+            if (i < len) { sum += ((int)b[off + i] << 8); }
             sum = (sum & 0xFFFF) + (sum >> 16);
             sum = (sum & 0xFFFF) + (sum >> 16);
             return (~sum) & 0xFFFF;
         }
-        sum = sum + net_get_be16(b, off + i);
-        i = i + 2;
+        sum += net_get_be16(b, off + i);
+        i += 2;
     }
     k_warn_limit("net_checksum");
     return 0;
 }
 
 void net_print_ip(u8* ip) {
+    assert((u64)ip != (u64)0);
     con_put_u64((u64)ip[0]); con_putc((u8)46);
     con_put_u64((u64)ip[1]); con_putc((u8)46);
     con_put_u64((u64)ip[2]); con_putc((u8)46);
@@ -63,13 +68,14 @@ void net_print_ip(u8* ip) {
 }
 
 bool net_parse_ip(u8* s, int len, u8* out) {
+    assert((u64)s != (u64)0 && (u64)out != (u64)0 && len >= 0);
     let oct = 0;
     let val = 0;
     let digits = 0;
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) {
             if (oct != 3 || digits == 0 || val > 255) { return false; }
             out[3] = (u8)val;
@@ -79,16 +85,16 @@ bool net_parse_ip(u8* s, int len, u8* out) {
         if (b == 46) {
             if (oct >= 3 || digits == 0 || val > 255) { return false; }
             out[oct] = (u8)val;
-            oct = oct + 1;
+            oct += 1;
             val = 0;
             digits = 0;
         } else if (b >= 48 && b <= 57) {
             val = val * 10 + (b - 48);
-            digits = digits + 1;
+            digits += 1;
         } else {
             return false;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("net_parse_ip");
     return false;
@@ -122,7 +128,7 @@ bool net_drain_one() {
 void net_drain_rx() {
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (!net_drain_one()) { return; }
     }
     k_warn_limit("net_drain_rx");
@@ -148,7 +154,7 @@ bool net_arp_once(u8* target_ip, u8* out_mac) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)120) { return false; }
         let n = vnet_recv(net_rx);
         if (n >= 42 && net_get_be16(net_rx, 12) == 0x0806 && net_get_be16(net_rx, 20) == 2 && buf_eq_buf((u8*)((int)net_rx + 28), 4, target_ip, 4)) {
@@ -163,22 +169,25 @@ bool net_arp_once(u8* target_ip, u8* out_mac) {
 }
 
 bool net_arp_cache_get(u8* ip, u8* out_mac) {
+    assert((u64)ip != (u64)0 && (u64)out_mac != (u64)0);
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 8) { return false; }
         if (arp_cache_valid[i] != 0 && buf_eq_buf((u8*)((int)arp_cache_ip + i * 4), 4, ip, 4)) {
             buf_copy(out_mac, (u8*)((int)arp_cache_mac + i * 6), 6);
             return true;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("arp_cget");
     return false;
 }
 
 void net_arp_cache_put(u8* ip, u8* mac) {
+    assert((u64)ip != (u64)0 && (u64)mac != (u64)0);
+    assert(arp_cache_next >= 0 && arp_cache_next < 8);
     let idx = arp_cache_next & 7;
     arp_cache_next = (arp_cache_next + 1) & 7;
     buf_copy((u8*)((int)arp_cache_ip + idx * 4), ip, 4);
@@ -200,15 +209,16 @@ bool net_arp_resolve(u8* target_ip, u8* out_mac) {
 }
 
 bool net_same_subnet(u8* dst) {
+    assert((u64)dst != (u64)0);
     let i = 0;
     let steps = 0;
     while (steps < limit_kfs_secs()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 4) { return true; }
         if (((int)dst[i] & (int)net_mask[i]) != ((int)net_ip[i] & (int)net_mask[i])) {
             return false;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("net_subnet");
     return false;
@@ -239,7 +249,7 @@ bool net_ping_once(u8* dst_ip, u8* dst_mac, int seq) {
 
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)150) { return false; }
         let n = vnet_recv(net_rx);
         if (n >= 42 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)1 && net_rx[34] == (u8)0) {
@@ -306,7 +316,7 @@ void cmd_ifconfig() {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 6) {
             con_puts("\n  ip   : "); net_print_ip(net_ip);
             con_puts("\n  mask : "); net_print_ip(net_mask);
@@ -321,7 +331,7 @@ void cmd_ifconfig() {
         let lo = b & 15;
         if (hi < 10) { con_putc((u8)(48 + hi)); } else { con_putc((u8)(87 + hi)); }
         if (lo < 10) { con_putc((u8)(48 + lo)); } else { con_putc((u8)(87 + lo)); }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("cmd_ifconfig");
 }
@@ -365,10 +375,10 @@ void cmd_ping_ip(u8* arg, int alen) {
     let seq = 1;
     let steps = 0;
     while (steps < limit_kfs_secs()) {
-        steps = steps + 1;
+        steps += 1;
         if (seq > 3) { return; }
         if (!net_ping_once(ping_target, ping_mac, seq)) { con_puts("ping: timeout\n"); }
-        seq = seq + 1;
+        seq += 1;
     }
     k_warn_limit("cmd_ping");
 }

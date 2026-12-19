@@ -1,16 +1,21 @@
 const QEMU_EXIT_PORT = 0xF4;
 
 void cmd_help() {
-    vga_set_color(11, 0); con_puts("Files:   "); vga_set_color(15, 0);
-    con_puts("ls tree pwd cd mkdir cat touch write ked rm cp mv wc head grep hexdump chmod\n");
-    vga_set_color(13, 0); con_puts("System:  "); vga_set_color(15, 0);
-    con_puts("kfetch htop ps df free mem uptime cpuinfo lspci uname env whoami id su sudo hostname date\n");
-    vga_set_color(10, 0); con_puts("Network: "); vga_set_color(15, 0);
+    assert(con_redir_slot >= -1 && con_redir_slot < RAMFS_MAX_FILES);
+    assert(con_redir_slot == -1 || ramfs_used[con_redir_slot] != 0);
+    vga_set_color(11); con_puts("Files:   "); vga_set_color(15);
+    con_puts("ls [-al] cd pwd mkdir [-p] rmdir rm [-rf] touch cp mv cat stat find\n");
+    con_puts("         head tail wc grep basename dirname tree write ked hexdump chmod\n");
+    vga_set_color(13); con_puts("System:  "); vga_set_color(15);
+    con_puts("kfetch htop ps df free mem uptime cpuinfo lspci uname whoami id su sudo date\n");
+    vga_set_color(12); con_puts("Shell:   "); vga_set_color(15);
+    con_puts("echo [-n] env export unset true false history which clear exit\n");
+    vga_set_color(10); con_puts("Network: "); vga_set_color(15);
     con_puts("ifconfig dhcp ping curl kpkg (repo|update|upgrade|list|install|remove)\n");
-    vga_set_color(14, 0); con_puts("Apps:    "); vga_set_color(15, 0);
-    con_puts("echo calc cal beep history which k (run|lex) kc exec elftest kinstall ksvc\n");
-    vga_set_color(11, 0); con_puts("Desktop: "); vga_set_color(15, 0);
-    con_puts("kwm [1080p|1024] res scale clear reboot poweroff\n");
+    vga_set_color(14); con_puts("Apps:    "); vga_set_color(15);
+    con_puts("calc cal beep hostname k (run|lex) kc exec elftest kinstall ksvc\n");
+    vga_set_color(11); con_puts("Power:   "); vga_set_color(15);
+    con_puts("kwm [1080p|1024] res scale poweroff shutdown [-h|-r now] reboot\n");
 }
 
 void cmd_uname() {
@@ -60,6 +65,14 @@ void cmd_mem() {
 }
 
 void cmd_clear() {
+    assert(con_redir_slot >= -1 && con_redir_slot < RAMFS_MAX_FILES);
+    assert(con_redir_slot == -1 || ramfs_used[con_redir_slot] != 0);
+    if (con_redir_slot >= 0) { return; }
+    if (con_on_pty()) {
+        con_putc((u8)27); con_puts("[2J");
+        con_putc((u8)27); con_puts("[H");
+        return;
+    }
     vga_clear();
     serial_putc((u8)27);
     serial_putc((u8)91);
@@ -74,11 +87,12 @@ void cmd_reboot() {
 }
 
 void cmd_write_file(u8* name, int nlen) {
-    let id = ramfs_alloc_slot(name, nlen);
-    if (id < 0) {
-        con_puts("write: filesystem full\n");
-        return;
-    }
+    assert(nlen >= 0 && nlen <= limit_line_bytes());
+    assert(con_redir_slot >= -1 && con_redir_slot < RAMFS_MAX_FILES);
+    if (con_redir_slot >= 0) { con_puts("write: cannot redirect an interactive command\n"); return; }
+    if (nlen == 0) { con_puts("usage: write <file>\n"); return; }
+    let id = sh_create_file("write", name, nlen);
+    if (id < 0) { return; }
     con_puts("writing ");
     con_put_buf(name, nlen);
     con_puts(" (enter '.' on a blank line to save)\n");
@@ -86,7 +100,7 @@ void cmd_write_file(u8* name, int nlen) {
     let total = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (total >= 1900) {
             ramfs_dlen[id] = total;
             return;
@@ -112,33 +126,16 @@ void cmd_write_file(u8* name, int nlen) {
 }
 
 void cmd_k_tool(u8* args, int len) {
-    if (buf_starts_with(args, len, "run ")) {
-        let fn = (u8*)((int)args + 4);
-        let flen = len - 4;
-        let id = ramfs_find(fn, flen);
-        if (id < 0) {
-            con_puts("k: file not found: ");
-            con_put_buf(fn, flen);
-            con_putc((u8)10);
-            return;
-        }
-        k_cmd_run(ramfs_slot_ptr(id), ramfs_dlen[id]);
-        return;
-    }
-    if (buf_starts_with(args, len, "lex ")) {
-        let fn = (u8*)((int)args + 4);
-        let flen = len - 4;
-        let id = ramfs_find(fn, flen);
-        if (id < 0) {
-            con_puts("k: file not found: ");
-            con_put_buf(fn, flen);
-            con_putc((u8)10);
-            return;
-        }
-        k_cmd_lex(ramfs_slot_ptr(id), ramfs_dlen[id]);
-        return;
-    }
-    con_puts("usage: k run <file.k> | k lex <file.k>\n");
+    assert(len >= 0 && len <= limit_line_bytes());
+    assert(path_is_canonical(vfs_cwd, vfs_cwd_len));
+    let mode = 0;
+    if (buf_starts_with(args, len, "run ")) { mode = 1; }
+    if (buf_starts_with(args, len, "lex ")) { mode = 2; }
+    if (mode == 0) { con_puts("usage: k run <file.k> | k lex <file.k>\n"); return; }
+    let id = sh_open_file("k", "", (u8*)((int)args + 4), len - 4);
+    if (id < 0) { return; }
+    if (mode == 1) { k_cmd_run(ramfs_slot_ptr(id), ramfs_dlen[id]); }
+    else { k_cmd_lex(ramfs_slot_ptr(id), ramfs_dlen[id]); }
 }
 
 void cmd_poweroff() {

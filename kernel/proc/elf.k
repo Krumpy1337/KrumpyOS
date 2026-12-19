@@ -1,4 +1,10 @@
 static u8 elf_demo_buf[512];
+static u64 elf_seg_lo[16];
+static u64 elf_seg_hi[16];
+static int elf_seg_count;
+
+const ELF_USER_LO = 0x40000000;
+const ELF_USER_HI = 0x60000000;
 
 u16 elf_rd_u16(u8* b, int off) {
     return (u16)((int)b[off] | ((int)b[off + 1] << 8));
@@ -26,22 +32,55 @@ bool elf_validate(u8* img, int len) {
     return true;
 }
 
+void elf_seg_record(u64 lo, u64 hi) {
+    assert(lo <= hi);
+    assert(elf_seg_count >= 0 && elf_seg_count <= 16);
+    if (elf_seg_count >= 16) { return; }
+    elf_seg_lo[elf_seg_count] = lo;
+    elf_seg_hi[elf_seg_count] = hi;
+    elf_seg_count += 1;
+}
+
+bool elf_seg_covers(u64 a, u64 b) {
+    assert(a <= b);
+    assert(elf_seg_count >= 0 && elf_seg_count <= 16);
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_elf_phdrs()) {
+        steps += 1;
+        if (i >= elf_seg_count) { return false; }
+        if (a >= elf_seg_lo[i] && b <= elf_seg_hi[i]) { return true; }
+        i += 1;
+    }
+    k_warn_limit("elf_seg_covers");
+    return false;
+}
+
+bool elf_seg_ok(u64 vaddr, u64 msz, u64 foff, u64 fsz, int len) {
+    assert(len >= 64);
+    assert(ELF_USER_HI <= USER_MMAP_LO);
+    if (vaddr < (u64)ELF_USER_LO || vaddr >= (u64)ELF_USER_HI) { return false; }
+    if (msz > (u64)ELF_USER_HI - vaddr || fsz > msz) { return false; }
+    return foff <= (u64)len && fsz <= (u64)len - foff;
+}
+
 bool elf_map_segment(u8* img, u64 foff, u64 vaddr, u64 fsz, u64 msz) {
     let start_va = vaddr & ((u64)0 - (u64)4096);
     let end_va = (vaddr + msz + (u64)4095) & ((u64)0 - (u64)4096);
     let cur = start_va;
     let steps = 0;
     while (steps < limit_elf_pages()) {
-        steps = steps + 1;
+        steps += 1;
         if (cur >= end_va) {
             buf_copy((u8*)vaddr, (u8*)((int)img + (int)foff), (int)fsz);
+            elf_seg_record(start_va, end_va);
             return true;
         }
         let frame = pmm_alloc_frame();
         if (frame == (u64)0) { return false; }
         vmm_zero_page((u64*)frame);
         if (!vmm_map_4k(cur, frame, (u64)(PTE_WRITE | PTE_USER))) { return false; }
-        cur = cur + (u64)4096;
+        cur += (u64)4096;
     }
     k_warn_limit("elf_map_segment");
     return false;
@@ -56,22 +95,31 @@ int elf_load_and_run(u8* name, int nlen, u8* img, int len) {
     let phoff = (int)elf_rd_u64(img, 32);
     let phentsz = (int)elf_rd_u16(img, 54);
     let phnum = (int)elf_rd_u16(img, 56);
+    elf_seg_count = 0;
     let i = 0;
     let steps = 0;
     while (steps < limit_elf_phdrs()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= phnum) {
             return proc_run_ring3(name, nlen, entry);
         }
         let off = phoff + i * phentsz;
+        if (phoff < 64 || phoff > len || phentsz < 56 || off > len - 56) {
+            con_puts("exec: ELF program header out of bounds\n");
+            return -1;
+        }
         if ((int)elf_rd_u32(img, off) == 1) {
             let foff = elf_rd_u64(img, off + 8);
             let vaddr = elf_rd_u64(img, off + 16);
             let fsz = elf_rd_u64(img, off + 32);
             let msz = elf_rd_u64(img, off + 40);
+            if (!elf_seg_ok(vaddr, msz, foff, fsz, len)) {
+                con_puts("exec: ELF segment outside user window 0x40000000-0x60000000\n");
+                return -1;
+            }
             if (!elf_map_segment(img, foff, vaddr, fsz, msz)) { return -1; }
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("elf_load");
     return -1;
@@ -102,7 +150,7 @@ void cmd_elftest() {
     let i = 0;
     let steps = 0;
     while (steps < limit_vmm_entries()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 512) {
             // Minimal valid Ring-3 ELF64 at vaddr 0x50000000:
             // BF 39 05 00 00  mov edi, 1337
@@ -131,7 +179,7 @@ void cmd_elftest() {
             return;
         }
         elf_demo_buf[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("cmd_elftest");
 }

@@ -14,7 +14,28 @@ static int kbd_shift;
 static int kbd_ctrl;
 static int kbd_e0;
 static int con_redir_slot;
-static int con_kterm_capture;
+
+enum ConSink {
+    SINK_CONSOLE = 0,
+    SINK_PTY = 1,
+}
+
+static int con_sink;
+static int con_pty_id;
+
+bool con_on_pty() {
+    return con_sink == SINK_PTY;
+}
+
+void con_attach_pty(int id) {
+    con_sink = SINK_PTY;
+    con_pty_id = id;
+}
+
+void con_detach_pty() {
+    con_sink = SINK_CONSOLE;
+    con_pty_id = 0;
+}
 
 u8 kbd_scancode_low(int sc) {
     if (sc == 1) { return (u8)27; }
@@ -93,10 +114,6 @@ u8 kbd_apply_shift(u8 ch) {
 }
 
 void con_putc(u8 ch) {
-    if (con_kterm_capture != 0) {
-        kterm_putc(ch);
-        return;
-    }
     if (con_redir_slot >= 0) {
         let pos = ramfs_dlen[con_redir_slot];
         if (pos < RAMFS_SLOT_BYTES - 1) {
@@ -104,6 +121,10 @@ void con_putc(u8 ch) {
             dst[pos] = ch;
             ramfs_dlen[con_redir_slot] = pos + 1;
         }
+        return;
+    }
+    if (con_on_pty()) {
+        pty_kernel_putc(con_pty_id, ch);
         return;
     }
     if (ch == (u8)10) {
@@ -117,12 +138,12 @@ void con_puts(char* s) {
     let i = 0;
     let steps = 0;
     while (steps < limit_str_len()) {
-        steps = steps + 1;
+        steps += 1;
         if ((u8)s[i] == (u8)0) {
             return;
         }
         con_putc((u8)s[i]);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("con_puts");
 }
@@ -132,12 +153,12 @@ void con_put_buf(u8* buf, int len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) {
             return;
         }
         con_putc(buf[i]);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("con_put_buf");
 }
@@ -146,11 +167,11 @@ u64 con_u64_div(u64 val) {
     let div = (u64)1;
     let steps = 0;
     while (steps < limit_u64_digits()) {
-        steps = steps + 1;
+        steps += 1;
         if (val / div < (u64)10) {
             return div;
         }
-        div = div * (u64)10;
+        div *= (u64)10;
     }
     k_warn_limit("con_u64_div");
     return div;
@@ -165,13 +186,13 @@ void con_put_u64(u64 val) {
     let rest = val;
     let steps = 0;
     while (steps < limit_u64_digits()) {
-        steps = steps + 1;
+        steps += 1;
         if (div == (u64)0) {
             return;
         }
         let digit = rest / div;
         con_putc((u8)(48 + (int)digit));
-        rest = rest - digit * div;
+        rest -= digit * div;
         div = div / (u64)10;
     }
     k_warn_limit("con_put_u64");
@@ -182,7 +203,7 @@ void con_put_hex(u64 val) {
     let shift = 60;
     let steps = 0;
     while (steps < limit_hex_nibbles()) {
-        steps = steps + 1;
+        steps += 1;
         if (shift < 0) {
             return;
         }
@@ -192,7 +213,7 @@ void con_put_hex(u64 val) {
         } else {
             con_putc((u8)(87 + nib));
         }
-        shift = shift - 4;
+        shift -= 4;
     }
     k_warn_limit("con_put_hex");
 }
@@ -248,7 +269,7 @@ u8 con_decode_serial_esc() {
 u8 con_getc() {
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (serial_has_byte()) {
             let b = serial_getc_now();
             if (b == (u8)13) { return (u8)10; }
@@ -260,6 +281,7 @@ u8 con_getc() {
         if (k != (u8)0) {
             return k;
         }
+        if (con_on_pty() && kterm_pump() > 0) { kwm_redraw_kterm_now(); }
         hlt();
     }
     k_warn_limit("con_getc");

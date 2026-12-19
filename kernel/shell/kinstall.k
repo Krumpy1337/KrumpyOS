@@ -8,7 +8,7 @@ static int ki_saved_nlen;
 static u8 mbr_sec[512];
 static int mbr_pos;
 
-void mbr_u8(int v) { mbr_sec[mbr_pos] = (u8)(v & 0xFF); mbr_pos = mbr_pos + 1; }
+void mbr_u8(int v) { mbr_sec[mbr_pos] = (u8)(v & 0xFF); mbr_pos += 1; }
 void mbr_u16(int v) { mbr_u8(v); mbr_u8(v >> 8); }
 void mbr_u32(int v) { mbr_u16(v); mbr_u16(v >> 16); }
 
@@ -23,10 +23,10 @@ void ki_zero_mbr() {
     let i = 0;
     let steps = 0;
     while (steps < limit_vmm_entries()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 512) { return; }
         mbr_sec[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("ki_zero_mbr");
 }
@@ -102,10 +102,10 @@ bool ki_write_boot_kernel() {
     let s = 0;
     let steps = 0;
     while (steps < limit_pmm_words()) {
-        steps = steps + 1;
+        steps += 1;
         if (s >= hd_secs) { return true; }
         if (!blk_write_sector(1 + s, (u8*)(0x10000 + s * 512))) { return false; }
-        s = s + 1;
+        s += 1;
     }
     k_warn_limit("ki_write_kernel");
     return false;
@@ -140,8 +140,16 @@ void sys_load_identity() {
 }
 
 void ki_write_config(char* path, u8* val, int vlen) {
-    let id = ramfs_alloc_slot((u8*)path, cstr_len(path));
-    if (id < 0) { return; }
+    let id = -1;
+    let r = vfs_open_create((u8*)path, cstr_len(path), &id);
+    if (r != VFS_OK) {
+        con_puts("kinstall: ");
+        con_puts(path);
+        con_puts(": ");
+        con_puts(vfs_strerror(r));
+        con_putc((u8)10);
+        return;
+    }
     let dst = ramfs_slot_ptr(id);
     buf_copy(dst, val, vlen);
     dst[vlen] = (u8)10;
@@ -149,7 +157,7 @@ void ki_write_config(char* path, u8* val, int vlen) {
 }
 
 void cmd_kinstall() {
-    if (con_kterm_capture != 0) {
+    if (con_on_pty()) {
         con_puts("kinstall: press Esc to exit kwm, then run kinstall in text mode\n");
         return;
     }

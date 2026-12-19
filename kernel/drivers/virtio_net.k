@@ -18,15 +18,18 @@ static int vnet_tx_last;
 static int vnet_tx_slot;
 
 void vq_put_u16(u8* q, int off, int v) {
+    assert((u64)q != (u64)0 && off >= 0);
     q[off] = (u8)(v & 0xFF);
     q[off + 1] = (u8)((v >> 8) & 0xFF);
 }
 
 int vq_get_u16(u8* q, int off) {
+    assert((u64)q != (u64)0 && off >= 0);
     return (int)q[off] | ((int)q[off + 1] << 8);
 }
 
 void vq_put_u32(u8* q, int off, int v) {
+    assert((u64)q != (u64)0 && off >= 0);
     q[off] = (u8)(v & 0xFF);
     q[off + 1] = (u8)((v >> 8) & 0xFF);
     q[off + 2] = (u8)((v >> 16) & 0xFF);
@@ -34,12 +37,15 @@ void vq_put_u32(u8* q, int off, int v) {
 }
 
 int vq_get_u32(u8* q, int off) {
+    assert((u64)q != (u64)0 && off >= 0);
     let v0 = (int)q[off] | ((int)q[off + 1] << 8);
     let v1 = ((int)q[off + 2] << 16) | ((int)q[off + 3] << 24);
     return v0 | v1;
 }
 
 void vq_set_desc(u8* q, int idx, u64 addr, int len, int flags) {
+    assert((u64)q != (u64)0);
+    assert(idx >= 0 && len >= 0);
     let off = idx * 16;
     vq_put_u32(q, off, (int)(addr & (u64)0xFFFFFFFF));
     vq_put_u32(q, off + 4, (int)((addr >> (u64)32) & (u64)0xFFFFFFFF));
@@ -58,7 +64,7 @@ void vnet_post_rx_all() {
     let i = 0;
     let steps = 0;
     while (steps < limit_procs()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 16) {
             mfence();
             vq_put_u16(vq_rx, avail_off + 2, 16);
@@ -69,7 +75,7 @@ void vnet_post_rx_all() {
         let buf = (u64)((int)vnet_rx_bufs + i * 2048);
         vq_set_desc(vq_rx, i, buf, 2048, 2);
         vq_put_u16(vq_rx, avail_off + 4 + i * 2, i);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("vnet_post_rx");
 }
@@ -87,7 +93,7 @@ bool vnet_hw_init() {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 6) {
             outw((u16)(vnet_io + 0x0E), (u16)0);
             vnet_rx_qsz = (int)inw((u16)(vnet_io + 0x0C));
@@ -107,7 +113,7 @@ bool vnet_hw_init() {
             return true;
         }
         vnet_mac[i] = inb((u16)(vnet_io + 0x14 + i));
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("vnet_init");
     return false;
@@ -117,7 +123,7 @@ bool vnet_wait_tx() {
     let t0 = pit_ticks;
     let w = 0;
     while (w < limit_poll_spins()) {
-        w = w + 1;
+        w += 1;
         if (pit_ticks - t0 > (u64)100) { return false; }
         mfence();
         let cur = vq_get_u16(vq_tx, vnet_tx_used_off + 2);
@@ -132,6 +138,8 @@ bool vnet_wait_tx() {
 }
 
 bool vnet_hw_send(u8* frame, int len) {
+    assert((u64)frame != (u64)0);
+    assert(vnet_tx_slot >= 0 && vnet_tx_slot < 16);
     if (vnet_ready == 0 || len <= 0 || len > 1514) { return false; }
     let slot = vnet_tx_slot;
     vnet_tx_slot = (vnet_tx_slot + 1) & 15;
@@ -139,7 +147,7 @@ bool vnet_hw_send(u8* frame, int len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= VNET_HDR_LEN) {
             buf_copy((u8*)((int)tbuf + VNET_HDR_LEN), frame, len);
             let avail_off = vnet_tx_qsz * 16;
@@ -153,13 +161,14 @@ bool vnet_hw_send(u8* frame, int len) {
             return vnet_wait_tx();
         }
         tbuf[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("vnet_send");
     return false;
 }
 
 int vnet_hw_recv(u8* out_frame) {
+    assert((u64)out_frame != (u64)0);
     if (vnet_ready == 0) { return 0; }
     mfence();
     let uidx = vq_get_u16(vq_rx, vnet_rx_used_off + 2);

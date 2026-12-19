@@ -14,11 +14,13 @@ static int rtl_rx_off;
 static int rtl_tx_cur;
 
 u32 e1k_rd(int reg) {
+    assert(e1k_mmio != (u64)0 && reg >= 0);
     let p = (u32*)(e1k_mmio + (u64)reg);
     return *p;
 }
 
 void e1k_wr(int reg, u32 val) {
+    assert(e1k_mmio != (u64)0 && reg >= 0);
     let p = (u32*)(e1k_mmio + (u64)reg);
     *p = val;
 }
@@ -27,7 +29,7 @@ void e1k_setup_rings() {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 8) {
             e1k_wr(0x2800, (u32)((u64)e1k_rx_desc & (u64)0xFFFFFFFF));
             e1k_wr(0x2804, (u32)0);
@@ -54,7 +56,7 @@ void e1k_setup_rings() {
         vq_put_u32(e1k_tx_desc, off + 4, 0);
         vq_put_u32(e1k_tx_desc, off + 8, 0);
         vq_put_u32(e1k_tx_desc, off + 12, 1);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("e1k_rings");
 }
@@ -84,6 +86,8 @@ bool e1k_init() {
 }
 
 bool e1k_send(u8* frame, int len) {
+    assert((u64)frame != (u64)0);
+    assert(e1k_tx_cur >= 0 && e1k_tx_cur < 8);
     if (len <= 0 || len > 1514) { return false; }
     let idx = e1k_tx_cur;
     let off = idx * 16;
@@ -99,7 +103,7 @@ bool e1k_send(u8* frame, int len) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)100) { return false; }
         mfence();
         if (((int)e1k_tx_desc[off + 12] & 1) != 0) { return true; }
@@ -110,6 +114,8 @@ bool e1k_send(u8* frame, int len) {
 }
 
 int e1k_recv(u8* out_frame) {
+    assert((u64)out_frame != (u64)0);
+    assert(e1k_rx_cur >= 0 && e1k_rx_cur < 8);
     let idx = e1k_rx_cur;
     let off = idx * 16;
     mfence();
@@ -131,7 +137,7 @@ int e1k_recv(u8* out_frame) {
 bool rtl_wait_reset() {
     let steps = 0;
     while (steps < limit_serial_spin()) {
-        steps = steps + 1;
+        steps += 1;
         if (((int)inb((u16)(rtl_io + 0x37)) & 0x10) == 0) { return true; }
         pause();
     }
@@ -148,7 +154,7 @@ bool rtl_init() {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 6) {
             outl((u16)(rtl_io + 0x30), (u32)((u64)rtl_rx_buf & (u64)0xFFFFFFFF));
             outw((u16)(rtl_io + 0x3C), (u16)0);
@@ -162,27 +168,30 @@ bool rtl_init() {
             return true;
         }
         vnet_mac[i] = inb((u16)(rtl_io + i));
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("rtl_init");
     return false;
 }
 
 int rtl_pad_tx(int len) {
+    assert(len >= 0 && len <= 1514);
     if (len >= 60) { return len; }
     let j = len;
     let s2 = 0;
     while (s2 < limit_kfs_secs()) {
-        s2 = s2 + 1;
+        s2 += 1;
         if (j >= 60) { return 60; }
         rtl_tx_buf[j] = (u8)0;
-        j = j + 1;
+        j += 1;
     }
     k_warn_limit("rtl_pad");
     return 60;
 }
 
 bool rtl_send(u8* frame, int len) {
+    assert((u64)frame != (u64)0);
+    assert(rtl_tx_cur >= 0 && rtl_tx_cur < 4);
     if (len <= 0 || len > 1514) { return false; }
     buf_copy(rtl_tx_buf, frame, len);
     let plen = rtl_pad_tx(len);
@@ -193,7 +202,7 @@ bool rtl_send(u8* frame, int len) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)100) { return false; }
         if ((inl((u16)(rtl_io + 0x10 + idx * 4)) & (u32)0x8000) != (u32)0) { return true; }
         hlt();
@@ -203,6 +212,7 @@ bool rtl_send(u8* frame, int len) {
 }
 
 int rtl_recv(u8* out_frame) {
+    assert((u64)out_frame != (u64)0);
     if (((int)inb((u16)(rtl_io + 0x37)) & 1) != 0) { return 0; }
     let off = rtl_rx_off;
     let status = vq_get_u16(rtl_rx_buf, off);
@@ -214,7 +224,7 @@ int rtl_recv(u8* out_frame) {
         flen = 0;
     }
     rtl_rx_off = (off + plen + 4 + 3) & 0xFFFC;
-    if (rtl_rx_off >= 8192) { rtl_rx_off = rtl_rx_off - 8192; }
+    if (rtl_rx_off >= 8192) { rtl_rx_off -= 8192; }
     outw((u16)(rtl_io + 0x38), (u16)((rtl_rx_off - 16) & 0xFFFF));
     return flen;
 }
@@ -229,6 +239,7 @@ bool nic_init() {
 }
 
 bool vnet_send(u8* frame, int len) {
+    assert(nic_type >= 0 && nic_type <= 3);
     if (nic_type == 1) { return vnet_hw_send(frame, len); }
     if (nic_type == 2) { return e1k_send(frame, len); }
     if (nic_type == 3) { return rtl_send(frame, len); }
@@ -236,6 +247,7 @@ bool vnet_send(u8* frame, int len) {
 }
 
 int vnet_recv(u8* out_frame) {
+    assert(nic_type >= 0 && nic_type <= 3);
     if (nic_type == 1) { return vnet_hw_recv(out_frame); }
     if (nic_type == 2) { return e1k_recv(out_frame); }
     if (nic_type == 3) { return rtl_recv(out_frame); }

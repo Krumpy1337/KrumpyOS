@@ -35,3 +35,6 @@ int limit_kweb_rows() { return 257; }
 int limit_kweb_links() { return 65; }
 int limit_fb_dim() { return 3841; }
 int limit_fb_pixels() { return 2074000; }
+int limit_pty_bytes() { return 8193; }
+int limit_pty_ids() { return 5; }
+int limit_ansi_params() { return 5; }

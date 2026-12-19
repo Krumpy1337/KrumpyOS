@@ -22,20 +22,24 @@ static int gdt_ready;
 
 void gdt_set_tss(u64 base, u64 lim) {
     let low = (lim & (u64)0xFFFF);
-    low = low | ((base & (u64)0xFFFFFF) << (u64)16);
-    low = low | ((u64)0x89 << (u64)40);
-    low = low | (((lim >> (u64)16) & (u64)0x0F) << (u64)48);
-    low = low | (((base >> (u64)24) & (u64)0xFF) << (u64)56);
+    low |= ((base & (u64)0xFFFFFF) << (u64)16);
+    low |= ((u64)0x89 << (u64)40);
+    low |= (((lim >> (u64)16) & (u64)0x0F) << (u64)48);
+    low |= (((base >> (u64)24) & (u64)0xFF) << (u64)56);
     gdt_entries[5] = low;
     gdt_entries[6] = (base >> (u64)32) & (u64)0xFFFFFFFF;
 }
 
 int tr_u8(u8* buf, int pos, int v) {
+    assert((u64)buf != (u64)0);
+    assert(pos >= 0);
     buf[pos] = (u8)(v & 0xFF);
     return pos + 1;
 }
 
 int tr_u64(u8* buf, int pos, u64 v) {
+    assert((u64)buf != (u64)0);
+    assert(pos >= 0);
     let p = pos;
     p = tr_u8(buf, p, (int)(v & (u64)0xFF));
     p = tr_u8(buf, p, (int)((v >> (u64)8) & (u64)0xFF));
@@ -66,6 +70,7 @@ void arch_build_r3_tramps() {
     p = tr_u8(r3_enter_code, p, 0x6A); p = tr_u8(r3_enter_code, p, 0x23);                   // push 0x23 (user CS)
     p = tr_u8(r3_enter_code, p, 0x57);                                                      // push rdi  (user RIP)
     p = tr_u8(r3_enter_code, p, 0x48); p = tr_u8(r3_enter_code, p, 0xCF);                   // iretq
+    assert(p <= 64);
 
     // r3_leave(exit_code=rdi): restore kernel RSP + callee-saved regs and return exit_code
     let q = 0;
@@ -80,6 +85,7 @@ void arch_build_r3_tramps() {
     q = tr_u8(r3_leave_code, q, 0x5B);                                                      // pop rbx
     q = tr_u8(r3_leave_code, q, 0x5D);                                                      // pop rbp
     q = tr_u8(r3_leave_code, q, 0xC3);                                                      // ret
+    assert(q <= 64);
 }
 
 void arch_build_sysc_tramp() {
@@ -114,6 +120,7 @@ void arch_build_sysc_tramp() {
     s = tr_u64(r3_sysc_code, s, (u64)&r3_u_rsp);
     s = tr_u8(r3_sysc_code, s, 0x49); s = tr_u8(r3_sysc_code, s, 0x8B); s = tr_u8(r3_sysc_code, s, 0x22); // mov rsp, [r10]
     s = tr_u8(r3_sysc_code, s, 0x48); s = tr_u8(r3_sysc_code, s, 0x0F); s = tr_u8(r3_sysc_code, s, 0x07); // sysretq
+    assert(s <= 96);
 }
 
 void arch_gdt_syscall_init() {
@@ -140,9 +147,9 @@ void arch_gdt_syscall_init() {
     p = tr_u8(gdt_reload_code, p, 0x6A); p = tr_u8(gdt_reload_code, p, 0x08);
     p = tr_u8(gdt_reload_code, p, 0x50);
     p = tr_u8(gdt_reload_code, p, 0x48); p = tr_u8(gdt_reload_code, p, 0xCB);
+    assert(p <= 16);
     lgdt(&gdtr);
-    let gr = call_fn((u64)gdt_reload_code);
-    assert(gr >= (u64)0);
+    (void)call_fn((u64)gdt_reload_code);
     ltr((u16)0x28);
 
     arch_build_r3_tramps();

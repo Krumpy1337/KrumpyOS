@@ -26,10 +26,10 @@ void kfs_zero_buf(u8* buf) {
     let i = 0;
     let steps = 0;
     while (steps < limit_vmm_entries()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 512) { return; }
         buf[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfs_zero_buf");
 }
@@ -105,22 +105,22 @@ void kfs3_fat_set(int cl, int val) {
 int kfs3_alloc_cluster() {
     if (kfs3_next_free < kfs3_total_cl + 2) {
         let cl = kfs3_next_free;
-        kfs3_next_free = kfs3_next_free + 1;
+        kfs3_next_free += 1;
         kfs3_fat_set(cl, KFS3_EOF);
-        kfs3_used_cl = kfs3_used_cl + 1;
+        kfs3_used_cl += 1;
         return cl;
     }
     let cl = 2;
     let steps = 0;
     while (steps < limit_kfs_clusters()) {
-        steps = steps + 1;
+        steps += 1;
         if (cl >= kfs3_total_cl + 2) { return 0; }
         if (kfs3_fat_get(cl) == 0) {
             kfs3_fat_set(cl, KFS3_EOF);
-            kfs3_used_cl = kfs3_used_cl + 1;
+            kfs3_used_cl += 1;
             return cl;
         }
-        cl = cl + 1;
+        cl += 1;
     }
     k_warn_limit("kfs3_alloc");
     return 0;
@@ -130,11 +130,11 @@ void kfs3_free_chain(int start_cl) {
     let cl = start_cl;
     let steps = 0;
     while (steps < limit_kfs_clusters()) {
-        steps = steps + 1;
+        steps += 1;
         if (cl < 2 || cl >= KFS3_EOF) { return; }
         let nxt = kfs3_fat_get(cl);
         kfs3_fat_set(cl, 0);
-        if (kfs3_used_cl > 0) { kfs3_used_cl = kfs3_used_cl - 1; }
+        if (kfs3_used_cl > 0) { kfs3_used_cl -= 1; }
         cl = nxt;
     }
     k_warn_limit("kfs3_free");
@@ -146,18 +146,18 @@ void kfs3_write_cluster(int cl, u8* src, int rem) {
     let s = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (s >= KFS3_CL_SECS || rem <= 0) { return; }
         if (rem >= 512) {
             if (!blk_write_sector(base_lba + s, (u8*)((int)src + s * 512))) { return; }
-            rem = rem - 512;
+            rem -= 512;
         } else {
             kfs_zero_sec();
             buf_copy(kfs_sec, (u8*)((int)src + s * 512), rem);
             if (!blk_write_sector(base_lba + s, kfs_sec)) { return; }
             rem = 0;
         }
-        s = s + 1;
+        s += 1;
     }
     k_warn_limit("kfs3_wcl");
 }
@@ -168,14 +168,14 @@ void kfs3_read_cluster(int cl, u8* dst, int rem) {
     let s = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (s >= KFS3_CL_SECS || rem <= 0) { return; }
         if (!blk_read_sector(base_lba + s, kfs_sec)) { return; }
         let cp = rem;
         if (cp > 512) { cp = 512; }
         buf_copy((u8*)((int)dst + s * 512), kfs_sec, cp);
-        rem = rem - cp;
-        s = s + 1;
+        rem -= cp;
+        s += 1;
     }
     k_warn_limit("kfs3_rcl");
 }
@@ -188,7 +188,7 @@ int kfs3_write_chain(int old_cl, u8* src, int len) {
     let off = 0;
     let steps = 0;
     while (steps < limit_kfs_clusters()) {
-        steps = steps + 1;
+        steps += 1;
         if (off >= len) { kfs3_write_super(); return head; }
         let cl = kfs3_alloc_cluster();
         if (cl == 0) { kfs3_write_super(); return head; }
@@ -198,7 +198,7 @@ int kfs3_write_chain(int old_cl, u8* src, int len) {
         if (rem > KFS3_CL_BYTES) { rem = KFS3_CL_BYTES; }
         kfs3_write_cluster(cl, (u8*)((int)src + off), rem);
         prev = cl;
-        off = off + KFS3_CL_BYTES;
+        off += KFS3_CL_BYTES;
     }
     k_warn_limit("kfs3_wchain");
     return head;
@@ -209,13 +209,13 @@ void kfs3_read_chain(int start_cl, u8* dst, int len) {
     let off = 0;
     let steps = 0;
     while (steps < limit_kfs_clusters()) {
-        steps = steps + 1;
+        steps += 1;
         if (off >= len || cl < 2 || cl >= kfs3_total_cl + 2 || cl >= KFS3_EOF) { return; }
         let rem = len - off;
         if (rem > KFS3_CL_BYTES) { rem = KFS3_CL_BYTES; }
         kfs3_read_cluster(cl, (u8*)((int)dst + off), rem);
         cl = kfs3_fat_get(cl);
-        off = off + KFS3_CL_BYTES;
+        off += KFS3_CL_BYTES;
     }
     k_warn_limit("kfs3_rchain");
 }
@@ -225,7 +225,7 @@ void kfs_write_dir_sec(int sec_idx, int base_slot) {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 8) {
             if (!blk_write_sector(KFS3_DIR_LBA + sec_idx, kfs_sec)) { return; }
             return;
@@ -238,7 +238,7 @@ void kfs_write_dir_sec(int sec_idx, int base_slot) {
         kfs_put_u32(off + 12, (ramfs_isdir[s] & 1) | (ramfs_mode[s] << 8));
         kfs_put_u32(off + 16, kfs3_slot_cl[s]);
         buf_copy((u8*)((int)kfs_sec + off + 20), ramfs_name_ptr(s), 44);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfs_write_dir");
 }
@@ -249,7 +249,7 @@ void kfs_read_dir_sec(int sec_idx, int base_slot) {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 8) { return; }
         let s = base_slot + i;
         let off = i * 64;
@@ -258,7 +258,7 @@ void kfs_read_dir_sec(int sec_idx, int base_slot) {
         let dl = kfs_get_u32(off + 8);
         let flags = kfs_get_u32(off + 12);
         let cl = kfs_get_u32(off + 16);
-        if (u != 1 || nl <= 0 || nl > 43 || dl < 0 || dl > RAMFS_SLOT_BYTES) {
+        if (u != 1 || nl <= 0 || nl > VFS_PERSIST_NAME_MAX || dl < 0 || dl > RAMFS_SLOT_BYTES) {
             ramfs_used[s] = 0;
             ramfs_nlen[s] = 0;
             ramfs_dlen[s] = 0;
@@ -276,7 +276,7 @@ void kfs_read_dir_sec(int sec_idx, int base_slot) {
             kfs3_slot_cl[s] = cl;
             buf_copy(ramfs_name_ptr(s), (u8*)((int)kfs_sec + off + 20), 44);
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfs_read_dir");
 }
@@ -309,10 +309,10 @@ void kfs_sync_all() {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= RAMFS_MAX_FILES) { return; }
         if (ramfs_used[i] != 0) { kfs_sync_slot(i); }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfs_sync_all");
 }
@@ -321,10 +321,10 @@ void kfs_load_dirs() {
     let d = 0;
     let steps = 0;
     while (steps < limit_kfs_dirs()) {
-        steps = steps + 1;
+        steps += 1;
         if (d >= KFS3_DIR_SECS) { return; }
         kfs_read_dir_sec(d, d * 8);
-        d = d + 1;
+        d += 1;
     }
     k_warn_limit("kfs_load_dirs");
 }
@@ -334,10 +334,10 @@ void kfs_load_all() {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= RAMFS_MAX_FILES) { return; }
         kfs_load_slot(i);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfs_load_all");
 }
@@ -346,10 +346,10 @@ void kfs3_clear_slots() {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= RAMFS_MAX_FILES) { return; }
         kfs3_slot_cl[i] = 0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfs3_clr");
 }
@@ -359,10 +359,10 @@ void kfs3_zero_dirs() {
     let d = 0;
     let steps = 0;
     while (steps < limit_kfs_dirs()) {
-        steps = steps + 1;
+        steps += 1;
         if (d >= KFS3_DIR_SECS) { return; }
         if (!blk_write_sector(KFS3_DIR_LBA + d, kfs_sec)) { return; }
-        d = d + 1;
+        d += 1;
     }
     k_warn_limit("kfs3_zdirs");
 }
@@ -389,10 +389,110 @@ void kfs3_format() {
     kfs3_write_super();
 }
 
+void kfs_drop_slot(int id, char* why) {
+    assert(id >= 0 && id < RAMFS_MAX_FILES);
+    assert(ramfs_used[id] != 0);
+    con_puts("kfs: dropped ");
+    con_puts(why);
+    con_puts(" entry ");
+    con_put_buf(ramfs_name_ptr(id), ramfs_nlen[id]);
+    con_putc((u8)10);
+    vfs_free_slot(id);
+}
+
+int kfs_lost_name(int id) {
+    assert(id >= 0 && id < RAMFS_MAX_FILES);
+    assert(RAMFS_MAX_FILES <= 1000);
+    buf_copy(vfs_tmp_path, (u8*)"/lost+found/", 12);
+    let n = 12;
+    if (id >= 100) { vfs_tmp_path[n] = (u8)(48 + id / 100); n += 1; }
+    if (id >= 10) { vfs_tmp_path[n] = (u8)(48 + (id / 10) % 10); n += 1; }
+    vfs_tmp_path[n] = (u8)(48 + id % 10);
+    return n + 1;
+}
+
+void kfs_rescue_slot(int id, char* why) {
+    assert(id >= 0 && id < RAMFS_MAX_FILES);
+    assert(ramfs_used[id] != 0);
+    let r = vfs_mkdir((u8*)"/lost+found", 11);
+    let ok = (r == VFS_OK || r == EXISTS) && vfs_is_dir_name((u8*)"/lost+found", 11);
+    let n = kfs_lost_name(id);
+    if (!ok || ramfs_find(vfs_tmp_path, n) >= 0) { kfs_drop_slot(id, why); return; }
+    con_puts("kfs: moved ");
+    con_puts(why);
+    con_puts(" entry ");
+    con_put_buf(ramfs_name_ptr(id), ramfs_nlen[id]);
+    con_puts(" to ");
+    con_put_buf(vfs_tmp_path, n);
+    con_putc((u8)10);
+    buf_copy(ramfs_name_ptr(id), vfs_tmp_path, n);
+    ramfs_nlen[id] = n;
+    kfs_sync_slot(id);
+}
+
+void kfs_canonicalize_slot(int id) {
+    assert(id >= 0 && id < RAMFS_MAX_FILES);
+    assert(ramfs_nlen[id] >= 1 && ramfs_nlen[id] <= VFS_PERSIST_NAME_MAX);
+    let np = ramfs_name_ptr(id);
+    let nl = ramfs_nlen[id];
+    if (path_is_canonical(np, nl)) { return; }
+    let clen = 0;
+    let r = path_normalize((u8*)"/", 1, (u8*)"/root", 5, np, nl, vfs_tmp_path, &clen);
+    if (r != PATH_OK || clen == 1 || clen > VFS_PERSIST_NAME_MAX) { kfs_rescue_slot(id, "unnamable"); return; }
+    if (ramfs_find(vfs_tmp_path, clen) >= 0) { kfs_rescue_slot(id, "duplicate"); return; }
+    buf_copy(np, vfs_tmp_path, clen);
+    ramfs_nlen[id] = clen;
+    kfs_sync_slot(id);
+}
+
+void kfs_adopt_orphan(int id) {
+    assert(id >= 0 && id < RAMFS_MAX_FILES);
+    assert(path_is_canonical(ramfs_name_ptr(id), ramfs_nlen[id]));
+    let np = ramfs_name_ptr(id);
+    let nl = ramfs_nlen[id];
+    let j = 1;
+    let steps = 0;
+    while (steps < limit_ramfs_name()) {
+        steps += 1;
+        if (j >= nl) { return; }
+        if (np[j] == (u8)47) {
+            let r = vfs_mkdir(np, j);
+            if ((r != VFS_OK && r != EXISTS) || !vfs_is_dir_name(np, j)) { kfs_rescue_slot(id, "orphan"); return; }
+        }
+        j += 1;
+    }
+    k_warn_limit("kfs_adopt_orphan");
+}
+
+void kfs_each_used(bool adopt) {
+    assert(RAMFS_MAX_FILES == limit_ramfs_files());
+    assert(path_is_canonical(vfs_cwd, vfs_cwd_len));
+    let i = 0;
+    let steps = 0;
+    while (steps < limit_ramfs_scan()) {
+        steps += 1;
+        if (i >= RAMFS_MAX_FILES) { return; }
+        if (ramfs_used[i] != 0) {
+            if (adopt) { kfs_adopt_orphan(i); } else { kfs_canonicalize_slot(i); }
+        }
+        i += 1;
+    }
+    k_warn_limit("kfs_each_used");
+}
+
+void kfs_normalize_tree() {
+    vfs_reset_cwd();
+    vfs_seed_root();
+    kfs_each_used(false);
+    vfs_seed();
+    kfs_each_used(true);
+}
+
 void kfs_init() {
     kfs_mounted = 0;
     kfs3_fat_cached = -1;
     kfs3_clear_slots();
+    vfs_reset_cwd();
     if (!blk_init()) {
         vfs_init();
         return;
@@ -406,6 +506,7 @@ void kfs_init() {
         kfs3_used_cl = kfs_get_u32(40);
         kfs3_fat_zeroed = kfs_get_u32(44);
         kfs_load_all();
+        kfs_normalize_tree();
         return;
     }
     if (blk_mode != 2) {
@@ -419,17 +520,22 @@ void kfs_init() {
 }
 
 int kfs3_open(u8* path, int plen, int flags) {
+    assert(plen >= 0);
     let id = vfs_find_rel(path, plen);
     if (id < 0 && (flags & 64) != 0) {
-        let rlen = vfs_resolve_path(path, plen, vfs_tmp_path);
-        id = ramfs_alloc_slot(vfs_tmp_path, rlen);
+        if (vfs_open_create(path, plen, &id) != VFS_OK) { return -1; }
     }
     if (id < 0) { return -1; }
-    if ((flags & 512) != 0) { ramfs_dlen[id] = 0; kfs_sync_slot(id); }
+    assert(id < RAMFS_MAX_FILES && ramfs_used[id] != 0);
+    if ((flags & 512) != 0) {
+        if (ramfs_isdir[id] != 0) { return -1; }
+        ramfs_dlen[id] = 0;
+        kfs_sync_slot(id);
+    }
     let fd = 3;
     let steps = 0;
     while (steps < limit_procs()) {
-        steps = steps + 1;
+        steps += 1;
         if (fd >= 16) { return -1; }
         if (kfs3_fd_used[fd] == 0) {
             kfs3_fd_used[fd] = 1;
@@ -437,7 +543,7 @@ int kfs3_open(u8* path, int plen, int flags) {
             kfs3_fd_pos[fd] = 0;
             return fd;
         }
-        fd = fd + 1;
+        fd += 1;
     }
     k_warn_limit("kfs3_open");
     return -1;
@@ -449,13 +555,13 @@ void kfs3_read_at_pos(int start_cl, int pos, u8* dst, int n) {
     let s = 0;
     let st = 0;
     while (st < limit_kfs_clusters()) {
-        st = st + 1;
+        st += 1;
         if (s >= skip || cl < 2 || cl >= KFS3_EOF) {
             kfs3_read_chain(cl, dst, n);
             return;
         }
         cl = kfs3_fat_get(cl);
-        s = s + 1;
+        s += 1;
     }
     k_warn_limit("kfs3_rd_sk");
 }

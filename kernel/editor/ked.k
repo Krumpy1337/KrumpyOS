@@ -36,16 +36,16 @@ void kvi_insert_char(u8 ch) {
     let i = kvi_len;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i <= kvi_cur) {
             kvi_buf[kvi_cur] = ch;
-            kvi_len = kvi_len + 1;
-            kvi_cur = kvi_cur + 1;
+            kvi_len += 1;
+            kvi_cur += 1;
             kvi_dirty = 1;
             return;
         }
         kvi_buf[i] = kvi_buf[i - 1];
-        i = i - 1;
+        i -= 1;
     }
     k_warn_limit("kvi_insert");
 }
@@ -55,15 +55,15 @@ void kvi_delete_at(int pos) {
     let i = pos;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i + 1 >= kvi_len) {
-            kvi_len = kvi_len - 1;
+            kvi_len -= 1;
             if (kvi_cur > kvi_len) { kvi_cur = kvi_len; }
             kvi_dirty = 1;
             return;
         }
         kvi_buf[i] = kvi_buf[i + 1];
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kvi_delete");
 }
@@ -72,9 +72,9 @@ int kvi_find_line_start(int cur) {
     let ls = cur;
     let s1 = 0;
     while (s1 < limit_ramfs_bytes()) {
-        s1 = s1 + 1;
+        s1 += 1;
         if (ls <= 0 || kvi_buf[ls - 1] == (u8)10) { return ls; }
-        ls = ls - 1;
+        ls -= 1;
     }
     k_warn_limit("kvi_fls");
     return ls;
@@ -84,9 +84,9 @@ int kvi_find_line_end(int cur) {
     let p = cur;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= kvi_len || kvi_buf[p] == (u8)10) { return p; }
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("kvi_fle");
     return p;
@@ -109,10 +109,10 @@ void kvi_paste_below() {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= kvi_ylen) { return; }
         kvi_insert_char(kvi_yank[i]);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kvi_paste");
 }
@@ -121,7 +121,7 @@ void kvi_delete_to_eol() {
     kvi_save_undo();
     let s = 0;
     while (s < limit_line_bytes()) {
-        s = s + 1;
+        s += 1;
         if (kvi_cur >= kvi_len || kvi_buf[kvi_cur] == (u8)10) { return; }
         kvi_delete_at(kvi_cur);
     }
@@ -133,29 +133,29 @@ void kvi_word_next() {
     let seen_sp = 0;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= kvi_len) { kvi_cur = kvi_len; return; }
         let c = kvi_buf[p];
         let is_sp = (c == (u8)32 || c == (u8)10 || c == (u8)9);
         if (is_sp) { seen_sp = 1; }
         else if (seen_sp != 0) { kvi_cur = p; return; }
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("kvi_wnext");
 }
 
 void kvi_word_prev() {
     let p = kvi_cur;
-    if (p > 0) { p = p - 1; }
+    if (p > 0) { p -= 1; }
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p <= 0) { kvi_cur = 0; return; }
         let c = kvi_buf[p - 1];
         if (c == (u8)32 || c == (u8)10 || c == (u8)9) {
             if (kvi_buf[p] != (u8)32 && kvi_buf[p] != (u8)10) { kvi_cur = p; return; }
         }
-        p = p - 1;
+        p -= 1;
     }
     k_warn_limit("kvi_wprev");
 }
@@ -164,7 +164,7 @@ void kvi_open_line_above() {
     kvi_save_undo();
     kvi_cur = kvi_find_line_start(kvi_cur);
     kvi_insert_char((u8)10);
-    if (kvi_cur > 0) { kvi_cur = kvi_cur - 1; }
+    if (kvi_cur > 0) { kvi_cur -= 1; }
     kvi_mode = 1;
 }
 
@@ -174,7 +174,7 @@ void kvi_delete_line() {
     kvi_cur = kvi_find_line_start(kvi_cur);
     let s2 = 0;
     while (s2 < limit_line_bytes()) {
-        s2 = s2 + 1;
+        s2 += 1;
         if (kvi_cur >= kvi_len) { return; }
         let ch = kvi_buf[kvi_cur];
         kvi_delete_at(kvi_cur);
@@ -187,23 +187,23 @@ void kvi_move_down() {
     let p = kvi_cur;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= kvi_len) { kvi_cur = kvi_len; return; }
         if (kvi_buf[p] == (u8)10) { kvi_cur = p + 1; return; }
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("kvi_down");
 }
 
 void kvi_move_up() {
     let p = kvi_cur;
-    if (p > 0) { p = p - 1; }
+    if (p > 0) { p -= 1; }
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p <= 0) { kvi_cur = 0; return; }
         if (kvi_buf[p] == (u8)10) { kvi_cur = p; return; }
-        p = p - 1;
+        p -= 1;
     }
     k_warn_limit("kvi_up");
 }
@@ -212,14 +212,14 @@ void kvi_open_line_below() {
     let p = kvi_cur;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= kvi_len || kvi_buf[p] == (u8)10) {
             kvi_cur = p;
             kvi_insert_char((u8)10);
             kvi_mode = 1;
             return;
         }
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("kvi_open_ln");
 }
@@ -231,15 +231,15 @@ void kvi_count_pos(int* out_ln, int* out_tot, int* out_col) {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= kvi_len) { *out_ln = ln; *out_tot = tot; *out_col = col; return; }
         if (kvi_buf[i] == (u8)10) {
-            tot = tot + 1;
-            if (i < kvi_cur) { ln = ln + 1; col = 1; }
+            tot += 1;
+            if (i < kvi_cur) { ln += 1; col = 1; }
         } else if (i < kvi_cur) {
-            col = col + 1;
+            col += 1;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kvi_cpos");
 }
@@ -286,43 +286,52 @@ void kvi_draw_status(u8* name, int nlen) {
 
 void kvi_pad_rows(int used_rows) {
     let target = kvi_view_rows;
-    if (con_kterm_capture == 0 || target < 8) { target = 22; }
+    if (!con_on_pty() || target < 8) { target = 22; }
     let need = target - 2 - used_rows;
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= need) { return; }
         con_putc((u8)10);
         vga_set_color(0x07);
         con_putc((u8)126);
         vga_set_color(0x0F);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kvi_pad");
 }
 
+void kvi_clear_screen() {
+    if (!con_on_pty()) {
+        vga_clear();
+        return;
+    }
+    con_putc((u8)27);
+    con_puts("[2J");
+    con_putc((u8)27);
+    con_puts("[H");
+}
+
 void kvi_render(u8* name, int nlen) {
-    if (con_kterm_capture != 0) { kterm_clear(); }
-    else { vga_clear(); }
+    kvi_clear_screen();
     let ln = 1;
     kvi_print_lnum(ln);
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= kvi_len) {
             if (kvi_cur == kvi_len) { vga_set_color(0x0D); con_putc((u8)95); vga_set_color(0x0F); }
             kvi_pad_rows(ln);
             kvi_draw_status(name, nlen);
-            if (con_kterm_capture != 0) { kwm_redraw_kterm_now(); }
             return;
         }
         if (i == kvi_cur) { vga_set_color(0x0D); con_putc((u8)91); vga_set_color(0x0F); }
         con_putc(kvi_buf[i]);
         if (i == kvi_cur) { vga_set_color(0x0D); con_putc((u8)93); vga_set_color(0x0F); }
-        if (kvi_buf[i] == (u8)10) { ln = ln + 1; kvi_print_lnum(ln); }
-        i = i + 1;
+        if (kvi_buf[i] == (u8)10) { ln += 1; kvi_print_lnum(ln); }
+        i += 1;
     }
     k_warn_limit("kvi_render");
 }
@@ -347,12 +356,12 @@ bool kvi_handle_cmd(u8 ch) {
         return quit;
     }
     if (ch == (u8)8 || ch == (u8)127) {
-        if (kvi_clen > 0) { kvi_clen = kvi_clen - 1; }
+        if (kvi_clen > 0) { kvi_clen -= 1; }
         return false;
     }
     if (ch >= (u8)32 && kvi_clen < 30) {
         kvi_cmd[kvi_clen] = ch;
-        kvi_clen = kvi_clen + 1;
+        kvi_clen += 1;
     }
     return false;
 }
@@ -371,7 +380,7 @@ bool kvi_handle_pending(u8 ch) {
 bool kvi_normal_edit(u8 ch) {
     if (ch == (u8)105) { kvi_save_undo(); kvi_mode = 1; return true; }
     if (ch == (u8)73) { kvi_save_undo(); kvi_cur = kvi_find_line_start(kvi_cur); kvi_mode = 1; return true; }
-    if (ch == (u8)97) { kvi_save_undo(); if (kvi_cur < kvi_len) { kvi_cur = kvi_cur + 1; } kvi_mode = 1; return true; }
+    if (ch == (u8)97) { kvi_save_undo(); if (kvi_cur < kvi_len) { kvi_cur += 1; } kvi_mode = 1; return true; }
     if (ch == (u8)65) { kvi_save_undo(); kvi_cur = kvi_find_line_end(kvi_cur); kvi_mode = 1; return true; }
     if (ch == (u8)111) { kvi_save_undo(); kvi_open_line_below(); return true; }
     if (ch == (u8)79) { kvi_open_line_above(); return true; }
@@ -399,24 +408,41 @@ bool kvi_step(u8 ch) {
     if (ch == (u8)119) { kvi_word_next(); return false; }
     if (ch == (u8)98) { kvi_word_prev(); return false; }
     if (ch == (u8)71) { kvi_cur = kvi_len; return false; }
-    if (ch == (u8)104 || ch == (u8)KEY_LEFT) { if (kvi_cur > 0) { kvi_cur = kvi_cur - 1; } return false; }
-    if (ch == (u8)108 || ch == (u8)KEY_RIGHT) { if (kvi_cur < kvi_len) { kvi_cur = kvi_cur + 1; } return false; }
+    if (ch == (u8)104 || ch == (u8)KEY_LEFT) { if (kvi_cur > 0) { kvi_cur -= 1; } return false; }
+    if (ch == (u8)108 || ch == (u8)KEY_RIGHT) { if (kvi_cur < kvi_len) { kvi_cur += 1; } return false; }
     if (ch == (u8)106 || ch == (u8)KEY_DOWN) { kvi_move_down(); return false; }
     if (ch == (u8)107 || ch == (u8)KEY_UP) { kvi_move_up(); return false; }
     if (ch == (u8)58) { kvi_mode = 2; kvi_clen = 0; return false; }
     return false;
 }
 
+bool kvi_open_err(u8* name, int nlen, int r) {
+    assert(nlen >= 0);
+    assert(r >= VFS_OK && r <= NOT_FOUND);
+    if (r == VFS_OK) { return false; }
+    con_puts("ked: ");
+    con_put_buf(name, nlen);
+    con_puts(": ");
+    con_puts(vfs_strerror(r));
+    con_putc((u8)10);
+    return true;
+}
+
 void cmd_kvi(u8* name, int nlen) {
-    let existing = ramfs_find(name, nlen);
+    let existing = vfs_find_rel(name, nlen);
+    if (existing >= 0 && ramfs_isdir[existing] != 0) {
+        let _e = kvi_open_err(name, nlen, IS_DIR);
+        return;
+    }
     if (existing >= 0) {
         kvi_slot = existing;
         kvi_len = ramfs_dlen[existing];
         if (kvi_len > 4000) { kvi_len = 4000; }
         buf_copy(kvi_buf, ramfs_slot_ptr(existing), kvi_len);
     } else {
-        kvi_slot = ramfs_alloc_slot(name, nlen);
-        if (kvi_slot < 0) { con_puts("ked: filesystem full\n"); return; }
+        let slot = -1;
+        if (kvi_open_err(name, nlen, vfs_open_create(name, nlen, &slot))) { return; }
+        kvi_slot = slot;
         kvi_len = 0;
     }
     kvi_cur = 0;
@@ -429,11 +455,10 @@ void cmd_kvi(u8* name, int nlen) {
     let done = false;
     let steps = 0;
     while (steps < limit_k_steps()) {
-        steps = steps + 1;
+        steps += 1;
         if (done) {
             kvi_active = 0;
-            if (con_kterm_capture != 0) { kterm_clear(); }
-            else { vga_clear(); }
+            kvi_clear_screen();
             return;
         }
         kvi_render(name, nlen);

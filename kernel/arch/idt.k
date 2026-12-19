@@ -32,6 +32,7 @@ void pic_io_wait() {
 
 void idt_set_gate(int vec, u64 handler) {
     assert(vec >= 0 && vec < 256);
+    assert(handler != (u64)0);
     idt_table[vec].offset_low = (u16)(handler & (u64)0xFFFF);
     idt_table[vec].selector = (u16)0x08;
     idt_table[vec].ist = (u8)0;
@@ -48,11 +49,12 @@ interrupt void isr_default() {
 }
 
 interrupt void irq_timer() {
-    pit_ticks = pit_ticks + (u64)1;
+    pit_ticks += (u64)1;
     outb((u16)PIC1_CMD, (u8)0x20);
 }
 
 interrupt void irq_kbd() {
+    assert(kbd_head >= 0 && kbd_head < 64);
     let ch = kbd_read_hw();
     if (ch != (u8)0) {
         let nxt = (kbd_head + 1) & 63;
@@ -79,6 +81,7 @@ interrupt void irq_spurious() {
 }
 
 u8 kbd_ring_pop() {
+    assert(kbd_tail >= 0 && kbd_tail < 64);
     if (kbd_head == kbd_tail) {
         return (u8)0;
     }
@@ -120,7 +123,7 @@ void idt_fill_defaults() {
     let i = 0;
     let steps = 0;
     while (steps < limit_idt_entries()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 256) {
             return;
         }
@@ -129,7 +132,7 @@ void idt_fill_defaults() {
         } else {
             idt_set_gate(i, (u64)irq_spurious);
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("idt_fill_defaults");
 }

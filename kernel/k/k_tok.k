@@ -23,12 +23,14 @@ bool kt_is_hex(int b) {
 }
 
 int kt_hex_val(int b) {
+    assert(kt_is_hex(b));
     if (b >= 48 && b <= 57) { return b - 48; }
     if (b >= 65 && b <= 70) { return b - 55; }
     return b - 87;
 }
 
 void kt_push(int kind, int s, int e, int val) {
+    assert(kt_len >= 0 && kt_len <= 512);
     if (kt_len >= limit_k_tokens()) {
         return;
     }
@@ -36,18 +38,19 @@ void kt_push(int kind, int s, int e, int val) {
     kt_start[kt_len] = s;
     kt_end[kt_len] = e;
     kt_val[kt_len] = val;
-    kt_len = kt_len + 1;
+    kt_len += 1;
 }
 
 int kt_skip_ws(u8* src, int len, int at) {
+    assert((u64)src != (u64)0 && len >= 0 && at >= 0 && at <= len);
     let p = at;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= len) { return p; }
         let b = (int)src[p];
         if (b == 32 || b == 9 || b == 10 || b == 13) {
-            p = p + 1;
+            p += 1;
         } else {
             return p;
         }
@@ -57,30 +60,32 @@ int kt_skip_ws(u8* src, int len, int at) {
 }
 
 int kt_scan_ident(u8* src, int len, int at) {
+    assert((u64)src != (u64)0 && len >= 0 && at >= 0 && at <= len);
     let p = at;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= len) { return p; }
         let b = (int)src[p];
         if (!kt_is_alpha(b) && !kt_is_digit(b)) { return p; }
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("kt_scan_ident");
     return p;
 }
 
 int kt_scan_num(u8* src, int len, int at) {
+    assert((u64)src != (u64)0 && len >= 0 && at >= 0 && at <= len);
     let p = at;
     let base = 10;
     if (p + 1 < len && (int)src[p] == 48 && ((int)src[p + 1] == 120 || (int)src[p + 1] == 88)) {
         base = 16;
-        p = p + 2;
+        p += 2;
     }
     let val = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= len) {
             kt_push(2, at, p, val);
             return p;
@@ -88,10 +93,10 @@ int kt_scan_num(u8* src, int len, int at) {
         let b = (int)src[p];
         if (base == 16 && kt_is_hex(b)) {
             val = val * 16 + kt_hex_val(b);
-            p = p + 1;
+            p += 1;
         } else if (base == 10 && kt_is_digit(b)) {
             val = val * 10 + (b - 48);
-            p = p + 1;
+            p += 1;
         } else {
             kt_push(2, at, p, val);
             return p;
@@ -102,21 +107,22 @@ int kt_scan_num(u8* src, int len, int at) {
 }
 
 int kt_scan_str(u8* src, int len, int at) {
+    assert((u64)src != (u64)0 && len >= 0 && at >= 0 && at <= len);
     let p = at + 1;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= len) {
             kt_push(3, at + 1, p, 0);
             return p;
         }
         if ((int)src[p] == 92 && p + 1 < len) {
-            p = p + 2;
+            p += 2;
         } else if ((int)src[p] == 34) {
             kt_push(3, at + 1, p, 0);
             return p + 1;
         } else {
-            p = p + 1;
+            p += 1;
         }
     }
     k_warn_limit("kt_scan_str");
@@ -124,6 +130,7 @@ int kt_scan_str(u8* src, int len, int at) {
 }
 
 int kt_scan_punct(u8* src, int len, int at) {
+    assert((u64)src != (u64)0 && len >= 0 && at >= 0 && at < len);
     let b = (int)src[at];
     let nx = 0;
     if (at + 1 < len) { nx = (int)src[at + 1]; }
@@ -138,6 +145,7 @@ int kt_scan_punct(u8* src, int len, int at) {
 }
 
 int kt_lex_one(u8* src, int len, int at) {
+    assert((u64)src != (u64)0 && len >= 0 && at >= 0 && at <= len);
     let p = kt_skip_ws(src, len, at);
     if (p >= len) {
         return len;
@@ -158,13 +166,14 @@ int kt_lex_one(u8* src, int len, int at) {
 }
 
 void kt_lex_all(u8* src, int len) {
+    assert((u64)src != (u64)0 && len >= 0);
     kt_src = src;
     kt_slen = len;
     kt_len = 0;
     let p = 0;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= len) {
             kt_push(0, p, p, 0);
             return;
@@ -175,6 +184,7 @@ void kt_lex_all(u8* src, int len) {
 }
 
 bool kt_is(int idx, char* text) {
+    assert((u64)text != (u64)0);
     if (idx < 0 || idx >= kt_len) { return false; }
     if (kt_kind[idx] != 1) { return false; }
     let s = kt_start[idx];
@@ -186,14 +196,14 @@ void k_cmd_lex(u8* src, int len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_k_tokens()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= kt_len) { return; }
         con_put_u64((u64)i);
         con_puts(": ");
         let s = kt_start[i];
         con_put_buf((u8*)((int)kt_src + s), kt_end[i] - s);
         con_putc((u8)10);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("k_cmd_lex");
 }

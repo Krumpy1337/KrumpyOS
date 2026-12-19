@@ -8,14 +8,14 @@ void kpkg_parse_port(u8* spec, int start, int len) {
     let j = start;
     let s2 = 0;
     while (s2 < limit_swatch()) {
-        s2 = s2 + 1;
+        s2 += 1;
         if (j >= len) {
             if (p > 0) { kpkg_port = p; }
             return;
         }
         let ch = (int)spec[j];
         if (ch >= 48 && ch <= 57) { p = p * 10 + (ch - 48); }
-        j = j + 1;
+        j += 1;
     }
     k_warn_limit("kpkg_port");
 }
@@ -26,7 +26,7 @@ void kpkg_parse_repo(u8* spec, int len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) {
             let hlen = len;
             if (colon >= 0) { hlen = colon; }
@@ -37,7 +37,7 @@ void kpkg_parse_repo(u8* spec, int len) {
             return;
         }
         if (spec[i] == (u8)58) { colon = i; }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kpkg_parse_repo");
 }
@@ -51,8 +51,11 @@ void kpkg_load_conf() {
 }
 
 void kpkg_save_file(u8* path, int plen, u8* data, int dlen) {
-    let id = ramfs_alloc_slot(path, plen);
-    if (id < 0) { con_puts("kpkg: filesystem full\n"); return; }
+    assert(plen > 0 && plen <= 64);
+    assert(dlen >= 0);
+    let id = -1;
+    let r = vfs_open_create(path, plen, &id);
+    if (r != VFS_OK) { vfs_report("kpkg", path, plen, r); return; }
     let n = dlen;
     if (n > RAMFS_SLOT_BYTES) { n = RAMFS_SLOT_BYTES; }
     buf_copy(ramfs_slot_ptr(id), data, n);
@@ -156,10 +159,10 @@ void kpkg_copy_large(u8* dst, u8* src, int len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_fb_pixels()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) { return; }
         dst[i] = src[i];
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kpkg_copy_lg");
 }
@@ -217,7 +220,7 @@ void kpkg_install_list(u8* args, int len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) {
             kpkg_install_one_pkg((u8*)((int)args + start), i - start);
             return;
@@ -226,7 +229,7 @@ void kpkg_install_list(u8* args, int len) {
             kpkg_install_one_pkg((u8*)((int)args + start), i - start);
             start = i + 1;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kpkg_inst_list");
 }
@@ -238,8 +241,8 @@ void cmd_kpkg(u8* args, int len) {
     if (buf_starts_with(args, len, "repo ")) {
         let spec = (u8*)((int)args + 5);
         let slen = len - 5;
-        if (buf_starts_with(spec, slen, "http://")) { spec = (u8*)((int)spec + 7); slen = slen - 7; }
-        if (buf_starts_with(spec, slen, "https://")) { spec = (u8*)((int)spec + 8); slen = slen - 8; }
+        if (buf_starts_with(spec, slen, "http://")) { spec = (u8*)((int)spec + 7); slen -= 7; }
+        if (buf_starts_with(spec, slen, "https://")) { spec = (u8*)((int)spec + 8); slen -= 8; }
         kpkg_parse_repo(spec, slen);
         kpkg_save_file((u8*)"/etc/kpkg.conf", 14, spec, slen);
         return;

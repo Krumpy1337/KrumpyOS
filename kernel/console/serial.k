@@ -6,6 +6,7 @@ static int serial_present;
 
 void k_warn_limit(char* what) {
     print("k_limit: ");
+    print(what);
     print("\n");
 }
 
@@ -32,7 +33,7 @@ void serial_putc(u8 ch) {
     if (serial_present == 0) { return; }
     let steps = 0;
     while (steps < limit_serial_spin()) {
-        steps = steps + 1;
+        steps += 1;
         if (((int)inb((u16)COM1_LSR) & 0x20) != 0) {
             outb((u16)COM1_PORT, ch);
             return;

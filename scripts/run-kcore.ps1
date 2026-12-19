@@ -3,39 +3,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $k = "$env:LOCALAPPDATA\Programs\K\bin\k.exe"
 $qemu = 'C:\Program Files\qemu\qemu-system-x86_64.exe'
 
-$srcs = @(
-    'kernel/limits.k',
-    'kernel/console/serial.k',
-    'kernel/console/font8x8.k',
-    'kernel/drivers/fb.k',
-    'kernel/console/vga.k',
-    'kernel/console/kbd.k',
-    'kernel/arch/idt.k',
-    'kernel/mm/pmm.k',
-    'kernel/mm/vmm.k',
-    'kernel/arch/gdt.k',
-    'kernel/drivers/ata.k',
-    'kernel/drivers/pci.k',
-    'kernel/drivers/virtio_net.k',
-    'kernel/drivers/virtio_scsi.k',
-    'kernel/console/vfs.k',
-    'kernel/fs/kfs.k',
-    'kernel/net/net.k',
-    'kernel/net/dhcp.k',
-    'kernel/net/dns.k',
-    'kernel/net/tcp_http.k',
-    'kernel/proc/proc.k',
-    'kernel/proc/elf.k',
-    'kernel/k/k_tok.k',
-    'kernel/k/k_eval.k',
-    'kernel/editor/ked.k',
-    'kernel/shell/ksh_util.k',
-    'kernel/shell/ksh_cmds.k',
-    'kernel/shell/kfetch.k',
-    'kernel/shell/kinstall.k',
-    'kernel/shell/kpkg.k',
-    'kernel/shell/ksh.k'
-)
+$srcs = Get-Content (Join-Path $PSScriptRoot 'kernel-srcs.txt')
 
 Push-Location $root
 try {

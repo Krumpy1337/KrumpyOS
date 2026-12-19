@@ -26,19 +26,21 @@ static u64 fb_load_last;
 static int fb_load_phase;
 
 void fb_back_row(u32* bb, int row_off, int w, u32 col) {
+    assert((u64)bb != (u64)0);
+    assert(row_off >= 0 && w >= 0);
     let pcol = fb_px(col);
     let pair = ((u64)pcol << (u64)32) | (u64)pcol;
     let dx = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
-        sx = sx + 1;
+        sx += 1;
         if (dx + 1 >= w) {
             if (dx < w) { bb[row_off + dx] = pcol; }
             return;
         }
         let dst64 = (u64*)(&bb[row_off + dx]);
         *dst64 = pair;
-        dx = dx + 2;
+        dx += 2;
     }
     k_warn_limit("fb_back_row");
 }
@@ -49,8 +51,8 @@ void fb_back_rect(int x, int y, int w, int h, u32 col) {
     let y0 = y;
     let rw = w;
     let rh = h;
-    if (x0 < 0) { rw = rw + x0; x0 = 0; }
-    if (y0 < 0) { rh = rh + y0; y0 = 0; }
+    if (x0 < 0) { rw += x0; x0 = 0; }
+    if (y0 < 0) { rh += y0; y0 = 0; }
     if (x0 + rw > fb_w) { rw = fb_w - x0; }
     if (y0 + rh > fb_h) { rh = fb_h - y0; }
     if (rw <= 0 || rh <= 0) { return; }
@@ -58,10 +60,10 @@ void fb_back_rect(int x, int y, int w, int h, u32 col) {
     let dy = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
-        steps = steps + 1;
+        steps += 1;
         if (dy >= rh) { return; }
         fb_back_row(bb, (y0 + dy) * fb_w + x0, rw, col);
-        dy = dy + 1;
+        dy += 1;
     }
     k_warn_limit("fb_back_rect");
 }
@@ -77,12 +79,12 @@ void fb_back_glyph_row(int px, int py, int bits, u32 fg, int sc) {
     let c = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (c >= 8) { return; }
         if ((bits & (128 >> c)) != 0) {
             fb_back_rect(px + c * sc, py, sc, sc, fg);
         }
-        c = c + 1;
+        c += 1;
     }
     k_warn_limit("fb_bglyph_row");
 }
@@ -92,23 +94,24 @@ void fb_back_char(int px, int py, u8 ch, u32 fg, int sc) {
     let r = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (r >= 8) { return; }
         let bits = (int)((g >> (u64)((7 - r) * 8)) & (u64)0xFF);
         fb_back_glyph_row(px, py + r * sc, bits, fg, sc);
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("fb_back_char");
 }
 
 void fb_back_text(int x, int y, char* s, u32 fg, int sc) {
+    assert((u64)s != (u64)0);
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if ((u8)s[i] == (u8)0) { return; }
         fb_back_char(x + i * 8 * sc, y, (u8)s[i], fg, sc);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("fb_back_text");
 }
@@ -133,12 +136,13 @@ u32 fb_px(u32 col) {
 }
 
 void fb_present_row_2x(u32* src, int soff, int y) {
+    assert((u64)src != (u64)0 && (u64)fb_ptr != (u64)0);
     let d0 = (y * 2) * fb_pitch;
     let d1 = (y * 2 + 1) * fb_pitch;
     let x = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
-        sx = sx + 1;
+        sx += 1;
         if (x >= fb_w) { return; }
         let p = src[soff + x];
         let pair = ((u64)p << (u64)32) | (u64)p;
@@ -146,16 +150,17 @@ void fb_present_row_2x(u32* src, int soff, int y) {
         let p1 = (u64*)(&fb_ptr[d1 + x * 2]);
         *p0 = pair;
         *p1 = pair;
-        x = x + 1;
+        x += 1;
     }
     k_warn_limit("fb_prow_2x");
 }
 
 void fb_present_row(u32* src, int soff, int doff) {
+    assert((u64)src != (u64)0 && (u64)fb_ptr != (u64)0);
     let x = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
-        sx = sx + 1;
+        sx += 1;
         if (x + 1 >= fb_w) {
             if (x < fb_w) { fb_ptr[doff + x] = src[soff + x]; }
             return;
@@ -163,12 +168,13 @@ void fb_present_row(u32* src, int soff, int doff) {
         let s64 = (u64*)(&src[soff + x]);
         let d64 = (u64*)(&fb_ptr[doff + x]);
         *d64 = *s64;
-        x = x + 2;
+        x += 2;
     }
     k_warn_limit("fb_present_row");
 }
 
 void fb_present_rect_row(u32* src, int x0, int rw, int y) {
+    assert((u64)src != (u64)0 && (u64)fb_ptr != (u64)0);
     let soff = y * fb_w + x0;
     if (fb_hidpi == 2) {
         let d0 = (y * 2) * fb_pitch + x0 * 2;
@@ -176,7 +182,7 @@ void fb_present_rect_row(u32* src, int x0, int rw, int y) {
         let dx = 0;
         let sx = 0;
         while (sx < limit_fb_dim()) {
-            sx = sx + 1;
+            sx += 1;
             if (dx >= rw) { return; }
             let p = src[soff + dx];
             let pair = ((u64)p << (u64)32) | (u64)p;
@@ -184,7 +190,7 @@ void fb_present_rect_row(u32* src, int x0, int rw, int y) {
             let p1 = (u64*)(&fb_ptr[d1 + dx * 2]);
             *p0 = pair;
             *p1 = pair;
-            dx = dx + 1;
+            dx += 1;
         }
         k_warn_limit("fb_prect_2x");
         return;
@@ -193,10 +199,10 @@ void fb_present_rect_row(u32* src, int x0, int rw, int y) {
     let dx = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
-        sx = sx + 1;
+        sx += 1;
         if (dx >= rw) { return; }
         fb_ptr[doff + dx] = src[soff + dx];
-        dx = dx + 1;
+        dx += 1;
     }
     k_warn_limit("fb_prect_row");
 }
@@ -207,8 +213,8 @@ void fb_present_rect(int x, int y, int w, int h) {
     let y0 = y;
     let rw = w;
     let rh = h;
-    if (x0 < 0) { rw = rw + x0; x0 = 0; }
-    if (y0 < 0) { rh = rh + y0; y0 = 0; }
+    if (x0 < 0) { rw += x0; x0 = 0; }
+    if (y0 < 0) { rh += y0; y0 = 0; }
     if (x0 + rw > fb_w) { rw = fb_w - x0; }
     if (y0 + rh > fb_h) { rh = fb_h - y0; }
     if (rw <= 0 || rh <= 0) { return; }
@@ -216,10 +222,10 @@ void fb_present_rect(int x, int y, int w, int h) {
     let dy = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
-        steps = steps + 1;
+        steps += 1;
         if (dy >= rh) { return; }
         fb_present_rect_row(src, x0, rw, y0 + dy);
-        dy = dy + 1;
+        dy += 1;
     }
     k_warn_limit("fb_present_rect");
 }
@@ -237,25 +243,29 @@ void fb_front_cursor(int x, int y) {
 }
 
 void fb_cur_save_row(u32* bb, int x, int y, int r) {
+    assert((u64)bb != (u64)0);
+    assert(r >= 0 && r < 16);
     let c = 0;
     let sc = 0;
     while (sc < limit_procs()) {
-        sc = sc + 1;
+        sc += 1;
         if (c >= 10) { return; }
         fb_cur_save[r * 10 + c] = bb[(y + r) * fb_w + x + c];
-        c = c + 1;
+        c += 1;
     }
     k_warn_limit("fb_cs_r");
 }
 
 void fb_cur_rest_row(u32* bb, int x, int y, int r) {
+    assert((u64)bb != (u64)0);
+    assert(r >= 0 && r < 16);
     let c = 0;
     let sc = 0;
     while (sc < limit_procs()) {
-        sc = sc + 1;
+        sc += 1;
         if (c >= 10) { return; }
         bb[(y + r) * fb_w + x + c] = fb_cur_save[r * 10 + c];
-        c = c + 1;
+        c += 1;
     }
     k_warn_limit("fb_cr_r");
 }
@@ -267,7 +277,7 @@ void fb_back_cursor_save(int x, int y) {
     let r = 0;
     let sr = 0;
     while (sr < limit_procs()) {
-        sr = sr + 1;
+        sr += 1;
         if (r >= 16) {
             fb_cur_saved = 1;
             fb_back_rect(x, y, 2, 14, (u32)0x00000000);
@@ -281,7 +291,7 @@ void fb_back_cursor_save(int x, int y) {
             return;
         }
         fb_cur_save_row(bb, x, y, r);
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("fb_cur_save");
 }
@@ -292,10 +302,10 @@ void fb_back_cursor_restore(int x, int y) {
     let r = 0;
     let sr = 0;
     while (sr < limit_procs()) {
-        sr = sr + 1;
+        sr += 1;
         if (r >= 16) { fb_cur_saved = 0; return; }
         fb_cur_rest_row(bb, x, y, r);
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("fb_cur_rest");
 }
@@ -317,11 +327,11 @@ void fb_present() {
     let y = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
-        steps = steps + 1;
+        steps += 1;
         if (y >= fb_h) { return; }
         if (fb_hidpi == 2) { fb_present_row_2x(src, y * fb_w, y); }
         else { fb_present_row(src, y * fb_w, y * fb_pitch); }
-        y = y + 1;
+        y += 1;
     }
     k_warn_limit("fb_present");
 }
@@ -349,14 +359,15 @@ u32 fb_palette(int idx) {
 }
 
 void fb_fill_row(int row_off, int w, u32 col) {
+    assert((u64)fb_ptr != (u64)0);
     let px = fb_px(col);
     let dx = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
-        sx = sx + 1;
+        sx += 1;
         if (dx >= w) { return; }
         fb_ptr[row_off + dx] = px;
-        dx = dx + 1;
+        dx += 1;
     }
     k_warn_limit("fb_fill_row");
 }
@@ -371,10 +382,10 @@ void fb_fill_rect(int x, int y, int w, int h, u32 col) {
     let dy = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
-        steps = steps + 1;
+        steps += 1;
         if (dy >= rh) { return; }
         fb_fill_row((ry + dy) * fb_pitch + rx, rw, col);
-        dy = dy + 1;
+        dy += 1;
     }
     k_warn_limit("fb_fill_rect");
 }
@@ -386,13 +397,14 @@ void fb_clear() {
 }
 
 void fb_scroll_copy_row(int doff, int soff, int pw) {
+    assert((u64)fb_ptr != (u64)0);
     let x = 0;
     let sx = 0;
     while (sx < limit_fb_dim()) {
-        sx = sx + 1;
+        sx += 1;
         if (x >= pw) { return; }
         fb_ptr[doff + x] = fb_ptr[soff + x];
-        x = x + 1;
+        x += 1;
     }
     k_warn_limit("fb_scroll_row");
 }
@@ -407,14 +419,14 @@ void fb_scroll() {
     let y = 0;
     let steps = 0;
     while (steps < limit_fb_dim()) {
-        steps = steps + 1;
+        steps += 1;
         if (y >= ph - pcell) {
             fb_fill_rect(0, fb_h - cell_h, fb_w, cell_h, fb_palette(0));
             fb_row = fb_rows - 1;
             return;
         }
         fb_scroll_copy_row(y * fb_pitch, (y + pcell) * fb_pitch, pw);
-        y = y + 1;
+        y += 1;
     }
     k_warn_limit("fb_scroll");
 }
@@ -423,12 +435,12 @@ void fb_draw_row(int px, int py, int row_bits, u32 fg, u32 bg) {
     let c = 0;
     let cs = 0;
     while (cs < limit_swatch()) {
-        cs = cs + 1;
+        cs += 1;
         if (c >= 8) { return; }
         let col = bg;
         if ((row_bits & (128 >> c)) != 0) { col = fg; }
         fb_fill_rect(px + c * fb_scale, py, fb_scale, fb_scale, col);
-        c = c + 1;
+        c += 1;
     }
     k_warn_limit("fb_draw_row");
 }
@@ -442,11 +454,11 @@ void fb_draw_char(int cx, int cy, u8 ch, int attr) {
     let r = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (r >= 8) { return; }
         let row_bits = (int)((g >> (u64)((7 - r) * 8)) & (u64)0xFF);
         fb_draw_row(px, py + r * fb_scale, row_bits, fg, bg);
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("fb_draw_char");
 }
@@ -454,13 +466,13 @@ void fb_draw_char(int cx, int cy, u8 ch, int attr) {
 void fb_putc(u8 ch) {
     if (ch == (u8)10) {
         fb_col = 0;
-        fb_row = fb_row + 1;
+        fb_row += 1;
         if (fb_row >= fb_rows) { fb_scroll(); }
         return;
     }
     if (ch == (u8)8) {
         if (fb_col > 0) {
-            fb_col = fb_col - 1;
+            fb_col -= 1;
             fb_draw_char(fb_col, fb_row, (u8)32, 0x0F);
         }
         return;
@@ -469,10 +481,10 @@ void fb_putc(u8 ch) {
     let attr = vga_attr;
     if (attr == 0) { attr = 0x0F; }
     fb_draw_char(fb_col, fb_row, ch, attr);
-    fb_col = fb_col + 1;
+    fb_col += 1;
     if (fb_col >= fb_cols) {
         fb_col = 0;
-        fb_row = fb_row + 1;
+        fb_row += 1;
         if (fb_row >= fb_rows) { fb_scroll(); }
     }
 }

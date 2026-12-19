@@ -6,3 +6,4 @@
 *.elf
 *.iso
 *.img
+__pycache__/

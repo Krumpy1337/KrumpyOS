@@ -37,6 +37,7 @@ u64 font8x8_sym(int ch) {
 }
 
 u64 font8x8_dig(int ch) {
+    assert(ch >= 48 && ch <= 57);
     if (ch == 48) { return (u64)0x3C666E7666663C00; }
     if (ch == 49) { return (u64)0x1838181818187E00; }
     if (ch == 50) { return (u64)0x3C66061C30607E00; }
@@ -50,6 +51,7 @@ u64 font8x8_dig(int ch) {
 }
 
 u64 font8x8_alpha(int u) {
+    assert(u >= 65 && u <= 90);
     if (u == 65) { return (u64)0x183C66667E666600; }
     if (u == 66) { return (u64)0x7C66667C66667C00; }
     if (u == 67) { return (u64)0x3C66606060663C00; }
@@ -79,6 +81,7 @@ u64 font8x8_alpha(int u) {
 }
 
 u64 font8x8_lower(int l) {
+    assert(l >= 97 && l <= 122);
     if (l == 97) { return (u64)0x00003C063E663E00; }
     if (l == 98) { return (u64)0x60607C6666667C00; }
     if (l == 99) { return (u64)0x00003C6060603C00; }

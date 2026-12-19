@@ -13,7 +13,7 @@ static u64 ata_sectors;
 bool ata_wait_bsy() {
     let steps = 0;
     while (steps < limit_ata_spin()) {
-        steps = steps + 1;
+        steps += 1;
         if (((int)inb((u16)ATA_STATUS) & 0x80) == 0) {
             return true;
         }
@@ -26,7 +26,7 @@ bool ata_wait_bsy() {
 bool ata_wait_drq() {
     let steps = 0;
     while (steps < limit_ata_spin()) {
-        steps = steps + 1;
+        steps += 1;
         if (((int)inb((u16)ATA_STATUS) & 0x89) == 0x08) {
             return true;
         }
@@ -45,7 +45,7 @@ void ata_drain_identify() {
     let i = 0;
     let steps = 0;
     while (steps < limit_ata_words()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 256) {
             ata_sectors = (u64)lo | ((u64)hi << (u64)16);
             if (ata_sectors < (u64)2048) { ata_sectors = (u64)32768; }
@@ -54,7 +54,7 @@ void ata_drain_identify() {
         let w = (int)inw((u16)ATA_DATA);
         if (i == 60) { lo = w & 0xFFFF; }
         if (i == 61) { hi = w & 0xFFFF; }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("ata_drain");
 }
@@ -79,43 +79,46 @@ bool ata_probe() {
     return true;
 }
 
-void ata_select_lba(int lba, u8 cmd) {
-    let ok = ata_wait_bsy();
-    assert(ok);
+bool ata_select_lba(int lba, u8 cmd) {
+    assert(lba >= 0 && lba < 0x10000000);
+    if (!ata_wait_bsy()) { return false; }
     outb((u16)ATA_DRIVE, (u8)(0xE0 | ((lba >> 24) & 0x0F)));
     outb((u16)ATA_SECCNT, (u8)1);
     outb((u16)ATA_LBA0, (u8)(lba & 0xFF));
     outb((u16)ATA_LBA1, (u8)((lba >> 8) & 0xFF));
     outb((u16)ATA_LBA2, (u8)((lba >> 16) & 0xFF));
     outb((u16)ATA_CMD, cmd);
+    return true;
 }
 
 bool ata_read_sector(int lba, u8* buf) {
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (ata_present == 0) { return false; }
-    ata_select_lba(lba, (u8)0x20);
+    if (!ata_select_lba(lba, (u8)0x20)) { return false; }
     if (!ata_wait_drq()) { return false; }
     let i = 0;
     let steps = 0;
     while (steps < limit_ata_words()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 256) { return true; }
         let w = (int)inw((u16)ATA_DATA);
         buf[i * 2] = (u8)(w & 0xFF);
         buf[i * 2 + 1] = (u8)((w >> 8) & 0xFF);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("ata_read");
     return false;
 }
 
 bool ata_write_sector(int lba, u8* buf) {
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (ata_present == 0) { return false; }
-    ata_select_lba(lba, (u8)0x30);
+    if (!ata_select_lba(lba, (u8)0x30)) { return false; }
     if (!ata_wait_drq()) { return false; }
     let i = 0;
     let steps = 0;
     while (steps < limit_ata_words()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 256) {
             outb((u16)ATA_CMD, (u8)0xE7);
             let ok = ata_wait_bsy();
@@ -124,7 +127,7 @@ bool ata_write_sector(int lba, u8* buf) {
         let lo = (int)buf[i * 2];
         let hi = (int)buf[i * 2 + 1];
         outw((u16)ATA_DATA, (u16)(lo | (hi << 8)));
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("ata_write");
     return false;

@@ -55,14 +55,14 @@ void kwm_raise(int idx) {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= KWM_MAX_WINS) {
             if (pos >= 0) { kwm_z[KWM_MAX_WINS - 1] = idx; }
             return;
         }
         if (kwm_z[i] == idx) { pos = i; }
         else if (pos >= 0) { kwm_z[i - 1] = kwm_z[i]; }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kwm_raise");
 }
@@ -247,13 +247,13 @@ void kwm_draw_miniwindows() {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= KWM_MAX_WINS) { return; }
         if (kwm_wopen[i] != 0 && kwm_wmin[i] != 0 && kwm_wws[i] == kwm_ws) {
             kwm_draw_miniwin(i, 12 + slot * 74);
-            slot = slot + 1;
+            slot += 1;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kwm_minis");
 }
@@ -312,7 +312,7 @@ void kwm_render() {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= KWM_MAX_WINS) {
             kwm_draw_dropdown();
             if (kwm_rmenu != 0) { kwm_draw_rmenu(); }
@@ -324,7 +324,7 @@ void kwm_render() {
             return;
         }
         kwm_draw_win(kwm_z[i]);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kwm_render");
 }
@@ -459,32 +459,30 @@ bool kwm_click_miniwin(int mx, int my) {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= KWM_MAX_WINS) { return false; }
         if (kwm_wopen[i] != 0 && kwm_wmin[i] != 0 && kwm_wws[i] == kwm_ws) {
             let bx = 12 + slot * 74;
             if (mx >= bx && mx < bx + 66) { kwm_wmin[i] = 0; kwm_raise(i); return true; }
-            slot = slot + 1;
+            slot += 1;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kwm_cmini");
     return false;
 }
 
-void kwm_click_kterm_scroll(int x, int y, int w, int h, int mx, int my) {
-    let vis_rows = (h - 70) / 12;
-    if (vis_rows < 3) { vis_rows = 3; }
+void kwm_click_kterm_scroll(int y, int h, int my) {
     let sy = y + 40;
     let sh = h - 50;
-    if (my < sy + 16) { kterm_scroll_by(3, vis_rows); return; }
-    if (my >= sy + sh - 16) { kterm_scroll_by(-3, vis_rows); return; }
-    if (my < sy + sh / 2) { kterm_scroll_by(6, vis_rows); }
-    else { kterm_scroll_by(-6, vis_rows); }
+    if (my < sy + 16) { kterm_scroll_by(3); return; }
+    if (my >= sy + sh - 16) { kterm_scroll_by(-3); return; }
+    if (my < sy + sh / 2) { kterm_scroll_by(6); }
+    else { kterm_scroll_by(-6); }
 }
 
 void kwm_click_win_body(int idx, int x, int y, int w, int h, int mx, int my) {
-    if (idx == 0 && mx >= x + w - 18) { kwm_click_kterm_scroll(x, y, w, h, mx, my); return; }
+    if (idx == 0 && mx >= x + w - 18) { kwm_click_kterm_scroll(y, h, my); return; }
     if (idx == 2) { kfm_click(x, y, w, h, mx, my); return; }
     if (idx == 3) { kcalc_gui_click(x, y, mx, my); return; }
     if (idx == 4) { kweb_click(x, y, w, h, mx, my); return; }
@@ -503,7 +501,7 @@ void kwm_anim_zoom(int x0, int y0, int w0, int h0, int x1, int y1, int w1, int h
     let f = 1;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (f > 4) { kwm_erase_outline(); return; }
         let cx = x0 + ((x1 - x0) * f) / 4;
         let cy = y0 + ((y1 - y0) * f) / 4;
@@ -511,9 +509,22 @@ void kwm_anim_zoom(int x0, int y0, int w0, int h0, int x1, int y1, int w1, int h
         let ch = h0 + ((h1 - h0) * f) / 4;
         kwm_draw_outline(cx, cy, cw, ch);
         xhci_sleep_ticks(1);
-        f = f + 1;
+        f += 1;
     }
     k_warn_limit("kwm_zoom");
+}
+
+void kwm_close_win(int idx) {
+    assert(idx >= 0 && idx < KWM_MAX_WINS);
+    let x = kwm_wx[idx];
+    let y = kwm_wy[idx];
+    let w = kwm_ww[idx];
+    let h = kwm_wh[idx];
+    if (kwm_wopen[idx] != 0 && kwm_wmin[idx] == 0 && kwm_wws[idx] == kwm_ws) {
+        kwm_anim_zoom(x, y, w, h, x + w / 2 - 20, y + h / 2 - 12, 40, 24);
+    }
+    kwm_wopen[idx] = 0;
+    kwm_full_dirty = 1;
 }
 
 void kwm_boot_splash() {
@@ -536,14 +547,14 @@ void kwm_boot_splash() {
     let p = 1;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (p > 8) { return; }
         let pw = ((w - 44) * p) / 8;
         fb_back_rect(x + 22, y + 64, pw, 10, (u32)0x002255AA);
         fb_back_rect(x + 22, y + 64, pw, 3, (u32)0x005BCEFA);
         fb_present_rect(x + 20, y + 62, w - 40, 14);
         xhci_sleep_ticks(2);
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("kwm_splash");
 }
@@ -558,7 +569,7 @@ bool kwm_try_win_click(int idx, int mx, int my) {
     kwm_raise(idx);
     if (my < y + 22) {
         if (mx < x + 22) { kwm_anim_zoom(x, y, w, h, 12, fb_h - 62, 60, 46); kwm_wmin[idx] = 1; return true; }
-        if (mx >= x + w - 20) { kwm_anim_zoom(x, y, w, h, x + w / 2 - 20, y + h / 2 - 12, 40, 24); kwm_wopen[idx] = 0; return true; }
+        if (mx >= x + w - 20) { kwm_close_win(idx); return true; }
         if (mx >= x + w - 38) { kwm_toggle_max(idx); return true; }
         kwm_drag = idx; kwm_dox = mx - x; kwm_doy = my - y; return true;
     }
@@ -588,10 +599,10 @@ void kwm_click_windows(int mx, int my) {
     let i = KWM_MAX_WINS - 1;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i < 0) { return; }
         if (kwm_try_win_click(kwm_z[i], mx, my)) { return; }
-        i = i - 1;
+        i -= 1;
     }
     k_warn_limit("kwm_cwin");
 }
@@ -613,7 +624,7 @@ void kwm_handle_wheel() {
         return;
     }
     if (kwm_focus == 2 && kwm_wopen[2] != 0) {
-        kfm_scroll = kfm_scroll + w * 2;
+        kfm_scroll += w * 2;
         if (kfm_scroll < 0) { kfm_scroll = 0; }
         if (kfm_scroll >= kfm_cnt && kfm_cnt > 0) { kfm_scroll = kfm_cnt - 1; }
         kwm_full_dirty = 1;
@@ -739,7 +750,7 @@ void kwm_run(int w, int h) {
     mouse_dirty = 0;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (kwm_quit != 0) { let ok = fb_set_mode(1024, 768, 2); assert(ok); return; }
         let ch = kboot_poll_key();
         if (ch == (u8)27) { kwm_quit = 1; }

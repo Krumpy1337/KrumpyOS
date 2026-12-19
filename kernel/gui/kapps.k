@@ -29,13 +29,13 @@ void kfm_scan() {
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= limit_ramfs_files()) { return; }
         if (ramfs_used[i] != 0 && kfm_match_dir(i) && kfm_cnt < 32) {
             kfm_slots[kfm_cnt] = i;
-            kfm_cnt = kfm_cnt + 1;
+            kfm_cnt += 1;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfm_scan");
 }
@@ -46,7 +46,7 @@ void kfm_draw_dirs(int x, int y, int h) {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 5) { return; }
         let ry = y + 2 + i * 18;
         let bg = (u32)0x00FAF8F5;
@@ -58,7 +58,7 @@ void kfm_draw_dirs(int x, int y, int h) {
         if (i == 2) { fb_back_text(x + 8, ry + 5, "/etc     >", fg, 1); }
         if (i == 3) { fb_back_text(x + 8, ry + 5, "/home    >", fg, 1); }
         if (i == 4) { fb_back_text(x + 8, ry + 5, "/src     >", fg, 1); }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfm_dirs");
 }
@@ -92,15 +92,15 @@ void kfm_draw_inspector(int x, int y, int w, int h, int slot) {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= dlen || r >= max_r) { return; }
         let ch = data[i];
-        if (ch == (u8)10 || c >= max_c) { r = r + 1; c = 0; }
+        if (ch == (u8)10 || c >= max_c) { r += 1; c = 0; }
         else if (ch >= (u8)32 && ch <= (u8)126) {
             fb_back_char(x + 8 + c * 8, y + 62 + r * 12, ch, (u32)0x00181A20, 1);
-            c = c + 1;
+            c += 1;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kfm_insp");
 }
@@ -143,7 +143,7 @@ void kfm_draw(int x, int y, int w, int h) {
     let r = 0;
     let steps = 0;
     while (steps < limit_procs()) {
-        steps = steps + 1;
+        steps += 1;
         if (r >= vis || kfm_scroll + r >= kfm_cnt) {
             let sel_slot = -1;
             if (kfm_sel >= 0 && kfm_sel < kfm_cnt) { sel_slot = kfm_slots[kfm_sel]; }
@@ -153,7 +153,7 @@ void kfm_draw(int x, int y, int w, int h) {
             return;
         }
         kfm_draw_row(col2_x, y + 68 + r * 16, col2_w, kfm_scroll + r);
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("kfm_draw");
 }
@@ -181,8 +181,10 @@ void kfm_create_note() {
     kfm_note_seq = (kfm_note_seq + 1) % 10;
     buf_copy(kfm_new_name, (u8*)"/home/note0.txt", 15);
     kfm_new_name[10] = (u8)(48 + kfm_note_seq);
-    let id = ramfs_alloc_slot(kfm_new_name, 15);
-    if (id < 0) { return; }
+    assert(kfm_note_seq >= 0 && kfm_note_seq < 10);
+    let id = -1;
+    if (vfs_open_create(kfm_new_name, 15, &id) != VFS_OK) { return; }
+    assert(id >= 0 && ramfs_isdir[id] == 0);
     let txt = "New note created in kOS Workspace Files\n";
     let tl = cstr_len(txt);
     buf_copy(ramfs_slot_ptr(id), (u8*)txt, tl);
@@ -199,7 +201,7 @@ void kfm_delete_selected() {
     if (ramfs_used[slot] == 0 || ramfs_isdir[slot] != 0) { return; }
     ramfs_used[slot] = 0;
     kfs_sync_slot(slot);
-    if (kfm_sel > 0) { kfm_sel = kfm_sel - 1; }
+    if (kfm_sel > 0) { kfm_sel -= 1; }
 }
 
 void kfm_click(int x, int y, int w, int h, int mx, int my) {
@@ -207,8 +209,8 @@ void kfm_click(int x, int y, int w, int h, int mx, int my) {
         if (mx >= x + 8 && mx < x + 74) { kfm_open_selected(); return; }
         if (mx >= x + 80 && mx < x + 146) { kfm_create_note(); return; }
         if (mx >= x + 152 && mx < x + 218) { kfm_delete_selected(); return; }
-        if (mx >= x + w - 52 && mx < x + w - 32 && kfm_scroll > 0) { kfm_scroll = kfm_scroll - 3; return; }
-        if (mx >= x + w - 28 && mx < x + w - 8 && kfm_scroll + 3 < kfm_cnt) { kfm_scroll = kfm_scroll + 3; return; }
+        if (mx >= x + w - 52 && mx < x + w - 32 && kfm_scroll > 0) { kfm_scroll -= 3; return; }
+        if (mx >= x + w - 28 && mx < x + w - 8 && kfm_scroll + 3 < kfm_cnt) { kfm_scroll += 3; return; }
     }
     let col_h = h - 82;
     if (col_h < 80) { col_h = 80; }
@@ -263,12 +265,12 @@ int kcalc_fmt_digits(int v, int div, int pos) {
     let p = pos;
     let s2 = 0;
     while (s2 < limit_u64_digits()) {
-        s2 = s2 + 1;
+        s2 += 1;
         if (d == 0 || p >= 20) { return p; }
         kc_disp[p] = (u8)(48 + (cur / d));
-        cur = cur - (cur / d) * d;
+        cur -= (cur / d) * d;
         d = d / 10;
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("kcalc_digs");
     return p;
@@ -282,9 +284,9 @@ int kcalc_fmt_val() {
     let div = 1;
     let s1 = 0;
     while (s1 < limit_u64_digits()) {
-        s1 = s1 + 1;
+        s1 += 1;
         if (v / div < 10) { return kcalc_fmt_digits(v, div, pos); }
-        div = div * 10;
+        div *= 10;
     }
     k_warn_limit("kcalc_fmt");
     return pos;
@@ -313,7 +315,7 @@ void kcalc_draw_row(int x, int y, int r) {
     let c = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (c >= 4) { return; }
         let bx = x + 12 + c * 46;
         let by = y + 82 + r * 32;
@@ -321,7 +323,7 @@ void kcalc_draw_row(int x, int y, int r) {
         if (c == 3 || (r == 3 && c == 2)) { col = (u32)0x00D4C4CC; }
         kwm_bevel(bx, by, 40, 26, col);
         fb_back_char(bx + 16, by + 9, kcalc_btn_ch(r, c), (u32)0x00141414, 1);
-        c = c + 1;
+        c += 1;
     }
     k_warn_limit("kcalc_row");
 }
@@ -335,10 +337,10 @@ void kcalc_gui_draw(int x, int y, int w, int h) {
     let r = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (r >= 4) { return; }
         kcalc_draw_row(x, y, r);
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("kcalc_draw");
 }

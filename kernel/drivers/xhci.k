@@ -42,53 +42,62 @@ static int xhci_last_evt_slot;
 static int xhci_last_evt_cc;
 
 u32 xhci_rd32(u64 base, int off) {
+    assert(base != (u64)0 && off >= 0);
     let p = (volatile u32*)(base + (u64)off);
     return *p;
 }
 
 void xhci_wr32(u64 base, int off, u32 val) {
+    assert(base != (u64)0 && off >= 0);
     let p = (volatile u32*)(base + (u64)off);
     *p = val;
 }
 
 void xhci_wr64(u64 base, int off, u64 val) {
+    assert(base != (u64)0 && off >= 0);
     xhci_wr32(base, off, (u32)(val & (u64)0xFFFFFFFF));
     xhci_wr32(base, off + 4, (u32)(val >> (u64)32));
 }
 
 void xhci_zero_u8(u8* b, int len) {
+    assert((u64)b != (u64)0);
+    assert(len >= 0 && len <= limit_str_len());
     let i = 0;
     let steps = 0;
     while (steps < limit_str_len()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) { return; }
         b[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("xhci_z8");
 }
 
 void xhci_zero_u32(u32* b, int count) {
+    assert((u64)b != (u64)0);
+    assert(count >= 0 && count <= limit_vmm_entries());
     let i = 0;
     let steps = 0;
     while (steps < limit_vmm_entries()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= count) { return; }
         b[i] = (u32)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("xhci_z32");
 }
 
 void xhci_ring_push(u32* ring, int* idxp, int* cycp, u32 d0, u32 d1, u32 d2, u32 d3) {
+    assert((u64)ring != (u64)0 && (u64)idxp != (u64)0 && (u64)cycp != (u64)0);
     let idx = *idxp;
     let cyc = *cycp;
+    assert(idx >= 0 && idx < 63 && (cyc == 0 || cyc == 1));
     let off = idx * 4;
     ring[off] = d0;
     ring[off + 1] = d1;
     ring[off + 2] = d2;
     ring[off + 3] = (d3 & (u32)0xFFFFFFFE) | (u32)(cyc & 1);
-    idx = idx + 1;
+    idx += 1;
     if (idx >= 63) {
         let loff = 63 * 4;
         let base = (u64)ring;
@@ -105,10 +114,12 @@ void xhci_ring_push(u32* ring, int* idxp, int* cycp, u32 d0, u32 d1, u32 d2, u32
 }
 
 int xhci_poll_event(int want_type) {
+    assert(xhci_evt_idx >= 0 && xhci_evt_idx < 64);
+    assert(xhci_evt_cyc == 0 || xhci_evt_cyc == 1);
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_net_poll()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)80) { return -1; }
         let off = xhci_evt_idx * 4;
         mfence();
@@ -117,7 +128,7 @@ int xhci_poll_event(int want_type) {
             let etype = (int)((d3 >> (u32)10) & (u32)63);
             xhci_last_evt_slot = (int)((d3 >> (u32)24) & (u32)255);
             xhci_last_evt_cc = (int)((xhci_evt_ring[off + 2] >> (u32)24) & (u32)255);
-            xhci_evt_idx = xhci_evt_idx + 1;
+            xhci_evt_idx += 1;
             if (xhci_evt_idx >= 64) { xhci_evt_idx = 0; xhci_evt_cyc = 1 - xhci_evt_cyc; }
             let erdp = (u64)((int)xhci_evt_ring + xhci_evt_idx * 16) | (u64)8;
             xhci_wr64(xhci_rt, 0x38, erdp);
@@ -168,12 +179,13 @@ void xhci_queue_ms_trb() {
 }
 
 int xhci_find_hid_ep(int total_len, int want_proto, int* out_ifnum) {
+    assert((u64)out_ifnum != (u64)0 && total_len >= 0 && total_len <= 256);
     let p = 0;
     let in_if = 0;
     let cur_if = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p + 2 >= total_len) { return 0; }
         let dlen = (int)xhci_desc_buf[p];
         let dtype = (int)xhci_desc_buf[p + 1];
@@ -187,13 +199,15 @@ int xhci_find_hid_ep(int total_len, int want_proto, int* out_ifnum) {
             let ep = (int)xhci_desc_buf[p + 2];
             if ((ep & 0x80) != 0) { *out_ifnum = cur_if; return ep & 15; }
         }
-        p = p + dlen;
+        p += dlen;
     }
     k_warn_limit("xhci_fep");
     return 0;
 }
 
 void xhci_cfg_int_ep(int slot, int speed, int ep_num, u32* ring, int is_mouse) {
+    assert(slot > 0 && slot < 32 && ep_num > 0 && ep_num < 16);
+    assert((u64)ring != (u64)0 && (xhci_csz == 32 || xhci_csz == 64));
     let cs = xhci_csz;
     let ic = (u32*)xhci_in_ctx;
     let sc = (u32*)((int)xhci_in_ctx + cs);
@@ -271,6 +285,7 @@ void xhci_setup_hid_port(int port, int speed) {
 }
 
 bool xhci_reset_port(int port) {
+    assert(port >= 1 && port <= 24);
     let reg = 0x400 + (port - 1) * 16;
     let sc = xhci_rd32(xhci_op, reg);
     if ((sc & (u32)1) == (u32)0) { return false; }
@@ -279,7 +294,7 @@ bool xhci_reset_port(int port) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_net_poll()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)40) { return false; }
         let cur = xhci_rd32(xhci_op, reg);
         if ((cur & (u32)2) != (u32)0) { return true; }
@@ -294,15 +309,15 @@ void xhci_scan_ports() {
     let p = 1;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (p > xhci_max_ports || (xhci_kbd_slot > 0 && xhci_ms_slot > 0)) { return; }
         if (xhci_reset_port(p)) {
-            xhci_ports_seen = xhci_ports_seen + 1;
+            xhci_ports_seen += 1;
             let sc = xhci_rd32(xhci_op, 0x400 + (p - 1) * 16);
             let spd = (int)((sc >> (u32)10) & (u32)15);
             xhci_setup_hid_port(p, spd);
         }
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("xhci_ports");
 }
@@ -311,7 +326,7 @@ void xhci_wait_bios_clear(int off) {
     let t0 = pit_ticks;
     let s2 = 0;
     while (s2 < limit_net_poll()) {
-        s2 = s2 + 1;
+        s2 += 1;
         if ((xhci_rd32(xhci_cap, off) & (u32)0x00010000) == (u32)0 || pit_ticks - t0 > (u64)50) { return; }
         pause();
     }
@@ -324,7 +339,7 @@ void xhci_bios_handoff(u32 hcc1) {
     let off = xecp;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (off <= 0) { return; }
         let v = xhci_rd32(xhci_cap, off);
         if ((v & (u32)0xFF) == (u32)1) {
@@ -334,7 +349,7 @@ void xhci_bios_handoff(u32 hcc1) {
         }
         let nxt = (int)((v >> (u32)8) & (u32)0xFF) * 4;
         if (nxt == 0) { return; }
-        off = off + nxt;
+        off += nxt;
     }
     k_warn_limit("xhci_leg");
 }
@@ -343,7 +358,7 @@ void xhci_wait_halted() {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_net_poll()) {
-        steps = steps + 1;
+        steps += 1;
         if ((xhci_rd32(xhci_op, 4) & (u32)1) != (u32)0 || pit_ticks - t0 > (u64)30) { return; }
         pause();
     }
@@ -354,7 +369,7 @@ bool xhci_wait_ctrl_ready() {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_net_poll()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)80) { return false; }
         if ((xhci_rd32(xhci_op, 0) & (u32)2) == (u32)0 && (xhci_rd32(xhci_op, 4) & (u32)0x800) == (u32)0) { return true; }
         pause();
@@ -367,7 +382,7 @@ void xhci_sleep_ticks(int ticks) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 >= (u64)ticks) { return; }
         hlt();
     }
@@ -378,13 +393,13 @@ void xhci_init_scratchpad() {
     let i = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 32) {
             xhci_dcbaa[0] = (u64)xhci_sp_arr;
             return;
         }
         xhci_sp_arr[i] = (u64)((int)xhci_sp_bufs + i * 4096);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("xhci_sp");
 }
@@ -474,16 +489,17 @@ bool xhci_was_pressed(u8 code) {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 6) { return false; }
         if (xhci_prev_keys[i] == code) { return true; }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("xhci_prev");
     return false;
 }
 
 void xhci_push_key(u8 ch) {
+    assert(kbd_head >= 0 && kbd_head < 64);
     if (ch == (u8)0) { return; }
     let nxt = (kbd_head + 1) & 63;
     if (nxt != kbd_tail) { kbd_ring[kbd_head] = ch; kbd_head = nxt; }
@@ -505,7 +521,7 @@ void xhci_tap_track(int btns, int dx, int dy) {
         }
         return;
     }
-    mouse_tap_dist = mouse_tap_dist + dist;
+    mouse_tap_dist += dist;
     if (mouse_tap_dist > 6 || pit_ticks - mouse_tap_t0 > (u64)20) {
         mouse_tap_active = 0;
     }
@@ -514,12 +530,12 @@ void xhci_tap_track(int btns, int dx, int dy) {
 void xhci_handle_mouse_evt() {
     let btns = (int)xhci_ms_buf[0] & 7;
     let dx = (int)xhci_ms_buf[1];
-    if (dx >= 128) { dx = dx - 256; }
+    if (dx >= 128) { dx -= 256; }
     let dy = (int)xhci_ms_buf[2];
-    if (dy >= 128) { dy = dy - 256; }
+    if (dy >= 128) { dy -= 256; }
     let dz = (int)xhci_ms_buf[3];
-    if (dz >= 128) { dz = dz - 256; }
-    if (dz != 0) { mouse_wheel = mouse_wheel + dz; }
+    if (dz >= 128) { dz -= 256; }
+    if (dz != 0) { mouse_wheel += dz; }
     xhci_tap_track(btns, dx, dy);
     let spd = mouse_speed;
     if (spd < 1) { spd = 2; }
@@ -527,8 +543,8 @@ void xhci_handle_mouse_evt() {
     let my = fb_h;
     if (mx < 640) { mx = 1280; }
     if (my < 480) { my = 720; }
-    mouse_x = mouse_x + dx * spd;
-    mouse_y = mouse_y + dy * spd;
+    mouse_x += dx * spd;
+    mouse_y += dy * spd;
     if (mouse_x < 0) { mouse_x = 0; }
     if (mouse_y < 0) { mouse_y = 0; }
     if (mouse_x >= mx - 9) { mouse_x = mx - 9; }
@@ -540,6 +556,8 @@ void xhci_handle_mouse_evt() {
 
 void xhci_poll_kbd() {
     if (xhci_ready == 0 || (xhci_kbd_slot <= 0 && xhci_ms_slot <= 0)) { return; }
+    assert(xhci_evt_idx >= 0 && xhci_evt_idx < 64);
+    assert(xhci_evt_cyc == 0 || xhci_evt_cyc == 1);
     let off = xhci_evt_idx * 4;
     mfence();
     let d3 = xhci_evt_ring[off + 3];
@@ -547,7 +565,7 @@ void xhci_poll_kbd() {
     let etype = (int)((d3 >> (u32)10) & (u32)63);
     let eslot = (int)((d3 >> (u32)24) & (u32)255);
     let edci = (int)((d3 >> (u32)16) & (u32)31);
-    xhci_evt_idx = xhci_evt_idx + 1;
+    xhci_evt_idx += 1;
     if (xhci_evt_idx >= 64) { xhci_evt_idx = 0; xhci_evt_cyc = 1 - xhci_evt_cyc; }
     let erdp = (u64)((int)xhci_evt_ring + xhci_evt_idx * 16) | (u64)8;
     xhci_wr64(xhci_rt, 0x38, erdp);
@@ -561,7 +579,7 @@ void xhci_poll_kbd() {
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 6) {
             buf_copy(xhci_prev_keys, (u8*)((int)xhci_kbd_buf + 2), 6);
             xhci_queue_kbd_trb();
@@ -571,7 +589,7 @@ void xhci_poll_kbd() {
         if (kc != (u8)0 && !xhci_was_pressed(kc)) {
             xhci_push_key(xhci_hid_to_ascii((int)kc, mod));
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("xhci_pkbd");
 }

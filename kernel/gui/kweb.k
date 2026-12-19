@@ -45,6 +45,7 @@ static int kw_link_cnt;
 static int kw_cur_link;
 
 void kweb_set_status(char* s) {
+    assert((u64)s != (u64)0);
     let l = cstr_len(s);
     if (l > 63) { l = 63; }
     buf_copy(kw_status, (u8*)s, l);
@@ -52,15 +53,16 @@ void kweb_set_status(char* s) {
 }
 
 void kweb_clear_row(int r) {
+    assert(r >= 0 && r < KWEB_ROWS);
     let base = r * KWEB_COLS;
     let c = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (c >= KWEB_COLS) { kw_lcol[r] = (u8)15; kw_lkind[r] = (u8)0; return; }
         kw_lines[base + c] = (u8)32;
         kw_ccol[base + c] = (u8)15;
-        c = c + 1;
+        c += 1;
     }
     k_warn_limit("kweb_clr_row");
 }
@@ -79,17 +81,17 @@ void kweb_clear_page() {
     let r = 0;
     let steps = 0;
     while (steps < limit_kweb_rows()) {
-        steps = steps + 1;
+        steps += 1;
         if (r >= KWEB_ROWS) { kw_row = 0; kw_col = 0; kw_scroll = 0; return; }
         kweb_clear_row(r);
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("kweb_clr_pg");
 }
 
 void kweb_newline() {
     if (kw_row + 1 >= KWEB_ROWS) { return; }
-    kw_row = kw_row + 1;
+    kw_row += 1;
     kw_col = 0;
 }
 
@@ -98,28 +100,32 @@ void kweb_ensure_nl() {
 }
 
 void kweb_move_tail(int base, int nbase, int sp) {
+    assert(base >= 0 && nbase >= 0 && sp >= 0);
+    assert(kw_row >= 0 && kw_row + 1 < KWEB_ROWS);
     let k = 0;
     let j = sp + 1;
     let s2 = 0;
     while (s2 < limit_line_bytes()) {
-        s2 = s2 + 1;
-        if (j >= kw_col) { kw_row = kw_row + 1; kw_col = k; return; }
+        s2 += 1;
+        if (j >= kw_col) { kw_row += 1; kw_col = k; return; }
         kw_lines[nbase + k] = kw_lines[base + j];
         kw_ccol[nbase + k] = kw_ccol[base + j];
         kw_lines[base + j] = (u8)32;
         kw_ccol[base + j] = (u8)15;
-        k = k + 1;
-        j = j + 1;
+        k += 1;
+        j += 1;
     }
     k_warn_limit("kweb_mtail");
 }
 
 void kweb_wrap_word(int col_idx, int kind) {
+    assert(kw_row >= 0 && kw_row < KWEB_ROWS);
+    assert(kw_col > 0 && kw_col <= KWEB_COLS);
     let base = kw_row * KWEB_COLS;
     let sp = kw_col - 1;
     let s1 = 0;
     while (s1 < limit_line_bytes()) {
-        s1 = s1 + 1;
+        s1 += 1;
         if (sp <= 0 || kw_lines[base + sp] == (u8)32) {
             if (sp <= 10 || kw_row + 1 >= KWEB_ROWS) { kweb_newline(); return; }
             let nbase = (kw_row + 1) * KWEB_COLS;
@@ -128,12 +134,13 @@ void kweb_wrap_word(int col_idx, int kind) {
             kweb_move_tail(base, nbase, sp);
             return;
         }
-        sp = sp - 1;
+        sp -= 1;
     }
     k_warn_limit("kweb_wrap");
 }
 
 void kweb_putc(u8 ch, int col_idx, int kind) {
+    assert(kw_row >= 0 && kw_col >= 0 && kw_col < KWEB_COLS);
     if (kw_row >= KWEB_ROWS) { return; }
     if (ch == (u8)10) { kweb_newline(); return; }
     if (ch < (u8)32 || ch > (u8)126) { return; }
@@ -141,7 +148,7 @@ void kweb_putc(u8 ch, int col_idx, int kind) {
     let idx = kw_row * KWEB_COLS + kw_col;
     kw_lines[idx] = ch;
     kw_ccol[idx] = (u8)col_idx;
-    kw_col = kw_col + 1;
+    kw_col += 1;
     let wrap = kw_wrap_cols;
     if (wrap < 40) { wrap = 74; }
     if (kind == 1 && wrap > 36) { wrap = 36; }
@@ -152,13 +159,14 @@ void kweb_putc(u8 ch, int col_idx, int kind) {
 }
 
 void kweb_puts(char* s, int col_idx, int kind) {
+    assert((u64)s != (u64)0);
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if ((u8)s[i] == (u8)0) { return; }
         kweb_putc((u8)s[i], col_idx, kind);
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kweb_puts");
 }
@@ -187,31 +195,33 @@ void kweb_init() {
 }
 
 int kweb_find_char(u8* u, int len, u8 target) {
+    assert((u64)u != (u64)0 && len >= 0);
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= len) { return -1; }
         if (u[i] == target) { return i; }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kweb_fch");
     return -1;
 }
 
 bool kweb_tag_is(u8* body, int pos, int blen, char* tag) {
+    assert((u64)body != (u64)0 && (u64)tag != (u64)0 && pos >= 0 && blen >= 0);
     let tlen = cstr_len(tag);
     if (pos + tlen > blen) { return false; }
     let i = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= tlen) { return true; }
         let a = (int)body[pos + i];
         let b = (int)(u8)tag[i];
-        if (a >= 65 && a <= 90) { a = a + 32; }
+        if (a >= 65 && a <= 90) { a += 32; }
         if (a != b) { return false; }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kweb_tag_is");
     return false;
@@ -220,18 +230,18 @@ bool kweb_tag_is(u8* body, int pos, int blen, char* tag) {
 int kweb_copy_attr_val(u8* body, int start, int blen, u8* out, int cap) {
     let q = body[start];
     let p = start;
-    if (q == (u8)34 || q == (u8)39) { p = p + 1; } else { q = (u8)32; }
+    if (q == (u8)34 || q == (u8)39) { p += 1; } else { q = (u8)32; }
     let n = 0;
     let steps = 0;
     while (steps < limit_ramfs_scan()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= blen || n >= cap - 1) { return n; }
         let c = body[p];
         if (c == q || c == (u8)62 || (q == (u8)32 && c == (u8)32)) { return n; }
         if (c == (u8)38 && p + 4 < blen && body[p + 1] == (u8)97 && body[p + 2] == (u8)109 && body[p + 3] == (u8)112 && body[p + 4] == (u8)59) {
-            out[n] = (u8)38; n = n + 1; p = p + 5;
+            out[n] = (u8)38; n += 1; p += 5;
         } else {
-            out[n] = c; n = n + 1; p = p + 1;
+            out[n] = c; n += 1; p += 1;
         }
     }
     k_warn_limit("kweb_aval");
@@ -243,12 +253,12 @@ int kweb_extract_attr(u8* body, int p, int blen, char* attr, u8* out, int cap) {
     let i = p;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= blen || body[i] == (u8)62) { return 0; }
         if (kweb_tag_is(body, i, blen, attr) && i + alen < blen && body[i + alen] == (u8)61) {
             return kweb_copy_attr_val(body, i + alen + 1, blen, out, cap);
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kweb_eattr");
     return 0;
@@ -260,10 +270,10 @@ void kweb_put_slice(u8* src, int len, int col_idx, int kind) {
     let j = 0;
     let s2 = 0;
     while (s2 < limit_ramfs_name()) {
-        s2 = s2 + 1;
+        s2 += 1;
         if (j >= len) { return; }
         kweb_putc(src[j], col_idx, kind);
-        j = j + 1;
+        j += 1;
     }
     k_warn_limit("kweb_psl");
 }
@@ -303,7 +313,7 @@ void kweb_handle_link_tag(u8* body, int p, int blen, int* cur_col) {
     kw_link_c1[kw_link_cnt] = kw_col + 12;
     buf_copy((u8*)((int)kw_link_href + kw_link_cnt * 160), kw_tmp_attr, hlen);
     kw_link_hlen[kw_link_cnt] = hlen;
-    kw_link_cnt = kw_link_cnt + 1;
+    kw_link_cnt += 1;
 }
 
 void kweb_handle_block_tag(u8* body, int p, int blen, int* cur_col, int* cur_kind, int* last_sp) {
@@ -380,7 +390,7 @@ void kweb_parse_html(u8* body, int blen) {
     let i = 0;
     let steps = 0;
     while (steps < limit_http_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= blen || kw_row >= KWEB_ROWS - 1) { return; }
         let ch = body[i];
         if (ch == (u8)60) {
@@ -395,9 +405,9 @@ void kweb_parse_html(u8* body, int blen) {
             let is_ws = (ch == (u8)10 || ch == (u8)13 || ch == (u8)9 || ch == (u8)32);
             if (is_ws && last_sp == 0) { kweb_putc((u8)32, cur_col, cur_kind); last_sp = 1; }
             if (!is_ws) { kweb_putc(ch, cur_col, cur_kind); last_sp = 0; }
-            i = i + adv;
+            i += adv;
         } else {
-            i = i + 1;
+            i += 1;
         }
     }
     k_warn_limit("kweb_html");
@@ -406,26 +416,27 @@ void kweb_parse_html(u8* body, int blen) {
 void kweb_build_query_url(u8* host, int hlen, u8* act, int alen, u8* name, int nlen, u8* val, int vlen) {
     let p = 0;
     buf_copy(kw_url, (u8*)"http://", 7); p = 7;
-    buf_copy((u8*)((int)kw_url + p), host, hlen); p = p + hlen;
-    if (alen <= 0 || act[0] != (u8)47) { kw_url[p] = (u8)47; p = p + 1; }
-    if (alen > 0) { buf_copy((u8*)((int)kw_url + p), act, alen); p = p + alen; }
-    kw_url[p] = (u8)63; p = p + 1;
-    buf_copy((u8*)((int)kw_url + p), name, nlen); p = p + nlen;
-    kw_url[p] = (u8)61; p = p + 1;
+    buf_copy((u8*)((int)kw_url + p), host, hlen); p += hlen;
+    if (alen <= 0 || act[0] != (u8)47) { kw_url[p] = (u8)47; p += 1; }
+    if (alen > 0) { buf_copy((u8*)((int)kw_url + p), act, alen); p += alen; }
+    kw_url[p] = (u8)63; p += 1;
+    buf_copy((u8*)((int)kw_url + p), name, nlen); p += nlen;
+    kw_url[p] = (u8)61; p += 1;
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= vlen || p >= 94) { kw_url_len = p; return; }
         let ch = val[i];
         if (ch == (u8)32) { kw_url[p] = (u8)43; } else { kw_url[p] = ch; }
-        p = p + 1;
-        i = i + 1;
+        p += 1;
+        i += 1;
     }
     k_warn_limit("kweb_qurl");
 }
 
 void kweb_hist_push() {
+    assert(kw_hist_pos >= -1 && kw_hist_pos < 8);
     if (kw_url_len <= 0) { return; }
     if (kw_hist_pos >= 0 && kw_hist_len[kw_hist_pos] == kw_url_len) {
         if (buf_eq_buf((u8*)((int)kw_hist + kw_hist_pos * 256), kw_url_len, kw_url, kw_url_len)) { return; }
@@ -449,14 +460,14 @@ int kweb_fetch_once() {
         if (cid >= 0 && ramfs_dlen[cid] > 0) {
             let cp = ramfs_slot_ptr(cid);
             let cl = ramfs_dlen[cid];
-            if (cl > 0 && (cp[cl - 1] == (u8)10 || cp[cl - 1] == (u8)13)) { cl = cl - 1; }
+            if (cl > 0 && (cp[cl - 1] == (u8)10 || cp[cl - 1] == (u8)13)) { cl -= 1; }
             return http_get_port(cp, cl, 80, kw_path, 11 + ulen);
         }
         return http_get_port((u8*)"pkg.krumpy.xyz", 14, 80, kw_path, 11 + ulen);
     }
     let u = kw_url;
     let ulen = kw_url_len;
-    if (buf_starts_with(u, ulen, "http://")) { u = (u8*)((int)u + 7); ulen = ulen - 7; }
+    if (buf_starts_with(u, ulen, "http://")) { u = (u8*)((int)u + 7); ulen -= 7; }
     let sl = kweb_find_char(u, ulen, (u8)47);
     let hlen = ulen;
     let plen = 1;
@@ -538,8 +549,8 @@ void kweb_follow_href(u8* href, int hlen) {
     }
     let p = 0;
     buf_copy(kw_url, (u8*)"http://", 7); p = 7;
-    buf_copy((u8*)((int)kw_url + p), kw_host, kw_host_len); p = p + kw_host_len;
-    if (href[0] != (u8)47) { kw_url[p] = (u8)47; p = p + 1; }
+    buf_copy((u8*)((int)kw_url + p), kw_host, kw_host_len); p += kw_host_len;
+    if (href[0] != (u8)47) { kw_url[p] = (u8)47; p += 1; }
     let cl = hlen;
     if (p + cl > 250) { cl = 250 - p; }
     buf_copy((u8*)((int)kw_url + p), href, cl);
@@ -558,7 +569,7 @@ void kweb_load_preset(char* url) {
 void kweb_scroll_by(int delta, int vis_rows) {
     let max_s = kw_row - vis_rows + 1;
     if (max_s < 0) { max_s = 0; }
-    kw_scroll = kw_scroll + delta;
+    kw_scroll += delta;
     if (kw_scroll < 0) { kw_scroll = 0; }
     if (kw_scroll > max_s) { kw_scroll = max_s; }
 }
@@ -584,15 +595,15 @@ void kweb_key(u8 ch) {
     if (ch == (u8)KEY_PGDN || ch == (u8)KEY_DOWN) { kweb_scroll_by(4, 14); return; }
     if (kw_focus_inp != 0) {
         if (ch == (u8)10) { kweb_submit_form(); return; }
-        if (ch == (u8)8 || ch == (u8)127) { if (kw_inp_vlen > 0) { kw_inp_vlen = kw_inp_vlen - 1; } return; }
+        if (ch == (u8)8 || ch == (u8)127) { if (kw_inp_vlen > 0) { kw_inp_vlen -= 1; } return; }
         if (ch == (u8)21) { kw_inp_vlen = 0; return; }
-        if (ch >= (u8)32 && ch <= (u8)126 && kw_inp_vlen < 58) { kw_inp_val[kw_inp_vlen] = ch; kw_inp_vlen = kw_inp_vlen + 1; }
+        if (ch >= (u8)32 && ch <= (u8)126 && kw_inp_vlen < 58) { kw_inp_val[kw_inp_vlen] = ch; kw_inp_vlen += 1; }
         return;
     }
     if (ch == (u8)10) { kweb_navigate(); return; }
-    if (ch == (u8)8 || ch == (u8)127) { if (kw_url_len > 0) { kw_url_len = kw_url_len - 1; } return; }
+    if (ch == (u8)8 || ch == (u8)127) { if (kw_url_len > 0) { kw_url_len -= 1; } return; }
     if (ch == (u8)21) { kw_url_len = 0; return; }
-    if (ch >= (u8)32 && ch <= (u8)126 && kw_url_len < 86) { kw_url[kw_url_len] = ch; kw_url_len = kw_url_len + 1; }
+    if (ch >= (u8)32 && ch <= (u8)126 && kw_url_len < 86) { kw_url[kw_url_len] = ch; kw_url_len += 1; }
 }
 
 void kweb_click_page_row(int br, int bc) {
@@ -601,13 +612,13 @@ void kweb_click_page_row(int br, int bc) {
     let i = 0;
     let steps = 0;
     while (steps < limit_kweb_links()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= kw_link_cnt) { return; }
         if (kw_link_row[i] == br && bc >= kw_link_c0[i] - 1 && bc <= kw_link_c1[i] + 2) {
             kweb_follow_href((u8*)((int)kw_link_href + i * 160), kw_link_hlen[i]);
             return;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("kweb_clink");
 }
@@ -615,14 +626,14 @@ void kweb_click_page_row(int br, int bc) {
 void kweb_click(int x, int y, int w, int h, int mx, int my) {
     if (my >= y + 44 && my < y + 64) {
         if (mx >= x + 8 && mx < x + 30 && kw_hist_pos > 0) {
-            kw_hist_pos = kw_hist_pos - 1;
+            kw_hist_pos -= 1;
             kw_url_len = kw_hist_len[kw_hist_pos];
             buf_copy(kw_url, (u8*)((int)kw_hist + kw_hist_pos * 256), kw_url_len);
             kweb_navigate_nohist();
             return;
         }
         if (mx >= x + 32 && mx < x + 54 && kw_hist_pos + 1 < kw_hist_cnt) {
-            kw_hist_pos = kw_hist_pos + 1;
+            kw_hist_pos += 1;
             kw_url_len = kw_hist_len[kw_hist_pos];
             buf_copy(kw_url, (u8*)((int)kw_hist + kw_hist_pos * 256), kw_url_len);
             kweb_navigate_nohist();
@@ -664,6 +675,7 @@ void kweb_draw_input_box(int x, int y, int r) {
 }
 
 void kweb_draw_line(int x, int y, int w, int r, int vis_cols) {
+    assert(r >= 0 && r < KWEB_ROWS);
     let base = r * KWEB_COLS;
     let kind = (int)kw_lkind[r];
     if (kind == 1) { fb_back_rect(x - 4, y + 14, w - 40, 1, (u32)0x00114488); }
@@ -672,14 +684,14 @@ void kweb_draw_line(int x, int y, int w, int r, int vis_cols) {
     if (kind == 3) { kweb_draw_input_box(x, y, r); return; }
     if (kind == 5) { fb_back_rect(x - 4, y - 2, w - 40, 16, (u32)0x00EFECE8); fb_back_rect(x - 4, y - 2, 2, 16, (u32)0x008A8682); }
     if (kind == 6) { fb_back_rect(x - 4, y + 6, w - 40, 1, (u32)0x008A8682); return; }
-    if (kind == 7) { fb_back_rect(x, y - 2, 3, 16, (u32)0x002255AA); x = x + 10; }
+    if (kind == 7) { fb_back_rect(x, y - 2, 3, 16, (u32)0x002255AA); x += 10; }
     let sc = 1;
     let step_x = 8;
     if (kind == 1) { sc = 2; step_x = 16; }
     let c = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (c >= vis_cols || c >= KWEB_COLS || (kind == 1 && c * 2 >= vis_cols)) { return; }
         let ch = kw_lines[base + c];
         if (ch != (u8)32) {
@@ -693,7 +705,7 @@ void kweb_draw_line(int x, int y, int w, int r, int vis_cols) {
             if (cc == (u8)14 && sc == 1) { fb_back_char(x + c * step_x + 1, y + 1, ch, (u32)0x00111111, 1); }
             if (cc == (u8)13 && sc == 1) { fb_back_rect(x + c * step_x, y + 10, 8, 1, (u32)0x001A55CC); }
         }
-        c = c + 1;
+        c += 1;
     }
     k_warn_limit("kweb_dline");
 }
@@ -712,7 +724,7 @@ void kweb_draw_scrollbar(int sx, int y, int vh, int vis_rows) {
     if (th < 14) { th = 14; }
     if (th > track) { th = track; }
     let ty = y + 17;
-    if (tot > vis_rows) { ty = ty + (kw_scroll * (track - th)) / (tot - vis_rows); }
+    if (tot > vis_rows) { ty += (kw_scroll * (track - th)) / (tot - vis_rows); }
     kwm_bevel(sx + 1, ty, 10, th, (u32)0x00EAE6E2);
 }
 
@@ -751,11 +763,11 @@ void kweb_draw(int x, int y, int w, int h) {
     let r = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (r >= vis_rows) { return; }
         let br = kw_scroll + r;
         if (br < KWEB_ROWS) { kweb_draw_line(x + 16, y + 96 + r * 16, w, br, vis_cols); }
-        r = r + 1;
+        r += 1;
     }
     k_warn_limit("kweb_draw");
 }

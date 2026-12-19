@@ -11,12 +11,14 @@ static int http_cap;
 static int http_len;
 
 int net_get_be32(u8* b, int off) {
+    assert((u64)b != (u64)0 && off >= 0);
     let hi = net_get_be16(b, off);
     let lo = net_get_be16(b, off + 2);
     return (hi << 16) | lo;
 }
 
 int tcp_checksum(int tcp_len) {
+    assert(tcp_len >= 20 && 34 + tcp_len <= 1600);
     let sum = 0;
     sum = sum + net_get_be16(net_ip, 0) + net_get_be16(net_ip, 2);
     sum = sum + net_get_be16(tcp_dst_ip, 0) + net_get_be16(tcp_dst_ip, 2);
@@ -24,21 +26,23 @@ int tcp_checksum(int tcp_len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_net_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i + 1 >= tcp_len) {
-            if (i < tcp_len) { sum = sum + ((int)net_tx[34 + i] << 8); }
+            if (i < tcp_len) { sum += ((int)net_tx[34 + i] << 8); }
             sum = (sum & 0xFFFF) + (sum >> 16);
             sum = (sum & 0xFFFF) + (sum >> 16);
             return (~sum) & 0xFFFF;
         }
-        sum = sum + net_get_be16(net_tx, 34 + i);
-        i = i + 2;
+        sum += net_get_be16(net_tx, 34 + i);
+        i += 2;
     }
     k_warn_limit("tcp_csum");
     return 0;
 }
 
 bool tcp_send_seg(int flags, u8* payload, int plen) {
+    assert((u64)payload != (u64)0);
+    assert(plen >= 0 && 54 + plen <= 1600);
     let tcp_len = 20 + plen;
     let ip_len = 20 + tcp_len;
     buf_copy(net_tx, tcp_dst_mac, 6);
@@ -68,13 +72,14 @@ bool tcp_send_seg(int flags, u8* payload, int plen) {
 }
 
 bool tcp_connect(u8* ip, int port) {
+    assert((u64)ip != (u64)0);
     buf_copy(tcp_dst_ip, ip, 4);
     if (!net_route_mac(tcp_dst_ip, tcp_dst_mac)) {
         con_puts("http: ARP resolve failed\n");
         return false;
     }
     net_drain_rx();
-    tcp_next_port = tcp_next_port + 1;
+    tcp_next_port += 1;
     tcp_sport = 49152 + ((tcp_next_port * 13 + (int)pit_ticks) & 0x3FFF);
     tcp_dport = port;
     tcp_seq = 0x100000;
@@ -87,7 +92,7 @@ bool tcp_connect(u8* ip, int port) {
     let retried = 0;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)150) {
             con_puts("http: SYN-ACK timeout\n");
             return false;
@@ -98,7 +103,7 @@ bool tcp_connect(u8* ip, int port) {
         }
         let n = vnet_recv(net_rx);
         if (n >= 54 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)6 && net_get_be16(net_rx, 36) == tcp_sport && ((int)net_rx[47] & 0x12) == 0x12) {
-            tcp_seq = tcp_seq + 1;
+            tcp_seq += 1;
             tcp_ack = net_get_be32(net_rx, 38) + 1;
             return tcp_send_seg(0x10, net_tx, 0);
         }
@@ -115,6 +120,7 @@ bool tcp_connect(u8* ip, int port) {
 static u8 http_req[512];
 
 int http_append(int pos, u8* s, int len) {
+    assert((u64)s != (u64)0 && pos >= 0 && len >= 0);
     buf_copy((u8*)((int)http_req + pos), s, len);
     return pos + len;
 }
@@ -133,13 +139,13 @@ bool http_handle_pkt() {
     if (dlen > 0) {
         if (seq == tcp_ack && http_len + dlen < http_cap) {
             buf_copy((u8*)((int)http_dst + http_len), (u8*)((int)net_rx + 34 + doff), dlen);
-            http_len = http_len + dlen;
-            tcp_ack = tcp_ack + dlen;
+            http_len += dlen;
+            tcp_ack += dlen;
         }
         let ok = tcp_send_seg(0x10, net_tx, 0);
     }
     if (((int)net_rx[47] & 0x01) != 0 && seq + dlen == tcp_ack) {
-        tcp_ack = tcp_ack + 1;
+        tcp_ack += 1;
         let ok = tcp_send_seg(0x11, net_tx, 0);
         return true;
     }
@@ -147,26 +153,29 @@ bool http_handle_pkt() {
 }
 
 int http_body_offset(u8* buf, int len) {
+    assert((u64)buf != (u64)0 && len >= 0);
     let i = 0;
     let steps = 0;
     while (steps < limit_ramfs_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i + 3 >= len) { return -1; }
         if (buf[i] == (u8)13 && buf[i + 1] == (u8)10 && buf[i + 2] == (u8)13 && buf[i + 3] == (u8)10) {
             return i + 4;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("http_body_off");
     return -1;
 }
 
 bool http_status_ok(u8* buf, int len) {
+    assert((u64)buf != (u64)0 && len >= 0);
     if (len < 12) { return false; }
     return buf[9] == (u8)50 && buf[10] == (u8)48 && buf[11] == (u8)48;
 }
 
 int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int cap) {
+    assert((u64)host != (u64)0 && (u64)path != (u64)0 && (u64)dst != (u64)0 && cap > 0);
     http_dst = dst;
     http_cap = cap;
     http_len = 0;
@@ -187,7 +196,7 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
     r = http_append(r, host, hlen);
     r = http_append(r, (u8*)"\r\nConnection: close\r\n\r\n", 23);
     if (!tcp_send_seg(0x18, http_req, r)) { return -1; }
-    tcp_seq = tcp_seq + r;
+    tcp_seq += r;
 
     let done = false;
     let t0 = pit_ticks;
@@ -195,7 +204,7 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
     let prev_len = 0;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (done || pit_ticks - t0 > (u64)300) { return http_len; }
         if (http_len > 0 && pit_ticks - last_rx > (u64)45) { return http_len; }
         xhci_poll_kbd();
@@ -214,23 +223,25 @@ int http_get_into(u8* host, int hlen, int port, u8* path, int plen, u8* dst, int
 }
 
 int http_copy_hdr_val(u8* buf, int len, int p, u8* out, int cap) {
-    if (p < len && buf[p] == (u8)32) { p = p + 1; }
+    assert((u64)buf != (u64)0 && (u64)out != (u64)0 && len >= 0 && cap > 0);
+    if (p < len && buf[p] == (u8)32) { p += 1; }
     let n = 0;
     let s2 = 0;
     while (s2 < limit_ramfs_scan()) {
-        s2 = s2 + 1;
+        s2 += 1;
         if (p >= len || n >= cap - 1 || buf[p] == (u8)13 || buf[p] == (u8)10) { return n; }
-        out[n] = buf[p]; n = n + 1; p = p + 1;
+        out[n] = buf[p]; n += 1; p += 1;
     }
     k_warn_limit("http_loc2");
     return n;
 }
 
 int http_find_location(u8* buf, int len, u8* out, int cap) {
+    assert((u64)buf != (u64)0 && (u64)out != (u64)0 && len >= 0 && cap > 0);
     let i = 0;
     let steps = 0;
     while (steps < limit_str_len()) {
-        steps = steps + 1;
+        steps += 1;
         if (i + 10 >= len) { return 0; }
         if (buf[i] == (u8)13 && buf[i + 1] == (u8)10 && buf[i + 2] == (u8)13 && buf[i + 3] == (u8)10) { return 0; }
         let c0 = (int)buf[i];
@@ -240,7 +251,7 @@ int http_find_location(u8* buf, int len, u8* out, int cap) {
         if ((c0 == 76 || c0 == 108) && (c1 == 79 || c1 == 111) && (c2 == 67 || c2 == 99) && (c3 == 65 || c3 == 97) && buf[i + 8] == (u8)58) {
             return http_copy_hdr_val(buf, len, i + 9, out, cap);
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("http_loc");
     return 0;

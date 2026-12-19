@@ -2,22 +2,27 @@ const PCI_CFG_ADDR = 0xCF8;
 const PCI_CFG_DATA = 0xCFC;
 
 u32 pci_read32(int bus, int dev, int fn, int off) {
+    assert(bus >= 0 && bus < 256 && dev >= 0 && dev < 32);
+    assert(fn >= 0 && fn < 8 && off >= 0 && off < 256);
     let addr = 0x80000000 | (bus << 16) | (dev << 11) | (fn << 8) | (off & 0xFC);
     outl((u16)PCI_CFG_ADDR, (u32)addr);
     return inl((u16)PCI_CFG_DATA);
 }
 
 void pci_write32(int bus, int dev, int fn, int off, u32 val) {
+    assert(bus >= 0 && bus < 256 && dev >= 0 && dev < 32);
+    assert(fn >= 0 && fn < 8 && off >= 0 && off < 256);
     let addr = 0x80000000 | (bus << 16) | (dev << 11) | (fn << 8) | (off & 0xFC);
     outl((u16)PCI_CFG_ADDR, (u32)addr);
     outl((u16)PCI_CFG_DATA, val);
 }
 
 int pci_scan_bus_io(int bus, int want_vendor, int want_device) {
+    assert(bus >= 0 && bus < 256);
     let dev = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (dev >= 32) { return -1; }
         let id = (int)pci_read32(bus, dev, 0, 0);
         let ven = id & 0xFFFF;
@@ -28,7 +33,7 @@ int pci_scan_bus_io(int bus, int want_vendor, int want_device) {
             let bar0 = (int)pci_read32(bus, dev, 0, 16);
             return bar0 & 0xFFFC;
         }
-        dev = dev + 1;
+        dev += 1;
     }
     k_warn_limit("pci_scan_io");
     return -1;
@@ -38,21 +43,22 @@ int pci_find_io_bar0(int want_vendor, int want_device) {
     let bus = 0;
     let steps = 0;
     while (steps < limit_pci_buses()) {
-        steps = steps + 1;
+        steps += 1;
         if (bus >= 8) { return -1; }
         let res = pci_scan_bus_io(bus, want_vendor, want_device);
         if (res >= 0) { return res; }
-        bus = bus + 1;
+        bus += 1;
     }
     k_warn_limit("pci_find_io");
     return -1;
 }
 
 int pci_scan_bus_mmio(int bus, int want_vendor, int want_device) {
+    assert(bus >= 0 && bus < 256);
     let dev = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (dev >= 32) { return 0; }
         let id = (int)pci_read32(bus, dev, 0, 0);
         let ven = id & 0xFFFF;
@@ -63,7 +69,7 @@ int pci_scan_bus_mmio(int bus, int want_vendor, int want_device) {
             let bar0 = (int)pci_read32(bus, dev, 0, 16);
             return bar0 & 0xFFFFFFF0;
         }
-        dev = dev + 1;
+        dev += 1;
     }
     k_warn_limit("pci_scan_mmio");
     return 0;
@@ -73,21 +79,22 @@ int pci_find_mmio_bar0(int want_vendor, int want_device) {
     let bus = 0;
     let steps = 0;
     while (steps < limit_pci_buses()) {
-        steps = steps + 1;
+        steps += 1;
         if (bus >= 8) { return 0; }
         let res = pci_scan_bus_mmio(bus, want_vendor, want_device);
         if (res != 0) { return res; }
-        bus = bus + 1;
+        bus += 1;
     }
     k_warn_limit("pci_find_mmio");
     return 0;
 }
 
 int pci_scan_bus_nic_mmio(int bus, int want_vendor) {
+    assert(bus >= 0 && bus < 256);
     let dev = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (dev >= 32) { return 0; }
         let id = (int)pci_read32(bus, dev, 0, 0);
         let ven = id & 0xFFFF;
@@ -102,7 +109,7 @@ int pci_scan_bus_nic_mmio(int bus, int want_vendor) {
                 return bar0 & 0xFFFFFFF0;
             }
         }
-        dev = dev + 1;
+        dev += 1;
     }
     k_warn_limit("pci_scan_nic");
     return 0;
@@ -112,21 +119,22 @@ int pci_find_nic_mmio(int want_vendor) {
     let bus = 0;
     let steps = 0;
     while (steps < limit_pci_buses()) {
-        steps = steps + 1;
+        steps += 1;
         if (bus >= 8) { return 0; }
         let res = pci_scan_bus_nic_mmio(bus, want_vendor);
         if (res != 0) { return res; }
-        bus = bus + 1;
+        bus += 1;
     }
     k_warn_limit("pci_find_nic");
     return 0;
 }
 
 u64 pci_scan_bus_xhci(int bus) {
+    assert(bus >= 0 && bus < 256);
     let dev = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (dev >= 32) { return (u64)0; }
         let id = (int)pci_read32(bus, dev, 0, 0);
         let cls = (int)pci_read32(bus, dev, 0, 8);
@@ -144,7 +152,7 @@ u64 pci_scan_bus_xhci(int bus) {
             if ((pci_read32(bus, dev, 0, 16) & (u32)6) == (u32)4) { return b0 | (b1 << (u64)32); }
             return b0;
         }
-        dev = dev + 1;
+        dev += 1;
     }
     k_warn_limit("pci_scan_xhci");
     return (u64)0;
@@ -154,11 +162,11 @@ u64 pci_find_xhci_mmio() {
     let bus = 0;
     let steps = 0;
     while (steps < limit_pci_buses()) {
-        steps = steps + 1;
+        steps += 1;
         if (bus >= 8) { return (u64)0; }
         let res = pci_scan_bus_xhci(bus);
         if (res != (u64)0) { return res; }
-        bus = bus + 1;
+        bus += 1;
     }
     k_warn_limit("pci_find_xhci");
     return (u64)0;
@@ -168,21 +176,22 @@ void pci_print_hex16(int v) {
     let sh = 12;
     let steps = 0;
     while (steps < limit_kfs_secs()) {
-        steps = steps + 1;
+        steps += 1;
         if (sh < 0) { return; }
         let nib = (v >> sh) & 15;
         if (nib < 10) { con_putc((u8)(48 + nib)); }
         else { con_putc((u8)(87 + nib)); }
-        sh = sh - 4;
+        sh -= 4;
     }
     k_warn_limit("pci_hex16");
 }
 
 void pci_list_bus(int bus) {
+    assert(bus >= 0 && bus < 256);
     let dev = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (dev >= 32) { return; }
         let id = (int)pci_read32(bus, dev, 0, 0);
         let ven = id & 0xFFFF;
@@ -203,16 +212,17 @@ void pci_list_bus(int bus) {
             if (ven == 0x10EC && did == 0x8139) { con_puts("  rtl8139"); }
             con_putc((u8)10);
         }
-        dev = dev + 1;
+        dev += 1;
     }
     k_warn_limit("pci_list_bus");
 }
 
 u64 pci_scan_ahci_dev(int bus, int dev) {
+    assert(bus >= 0 && bus < 256 && dev >= 0 && dev < 32);
     let fn = 0;
     let steps = 0;
     while (steps < limit_swatch()) {
-        steps = steps + 1;
+        steps += 1;
         if (fn >= 8) { return (u64)0; }
         let id = (int)pci_read32(bus, dev, fn, 0);
         let ven = id & 0xFFFF;
@@ -223,21 +233,22 @@ u64 pci_scan_ahci_dev(int bus, int dev) {
             let bar5 = (u64)(pci_read32(bus, dev, fn, 0x24) & (u32)0xFFFFFFF0);
             if (bar5 != (u64)0) { return bar5; }
         }
-        fn = fn + 1;
+        fn += 1;
     }
     k_warn_limit("pci_ahci_fn");
     return (u64)0;
 }
 
 u64 pci_scan_ahci_bus(int bus) {
+    assert(bus >= 0 && bus < 256);
     let dev = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (dev >= 32) { return (u64)0; }
         let r = pci_scan_ahci_dev(bus, dev);
         if (r != (u64)0) { return r; }
-        dev = dev + 1;
+        dev += 1;
     }
     k_warn_limit("pci_ahci_bus");
     return (u64)0;
@@ -247,11 +258,11 @@ u64 pci_find_ahci_mmio() {
     let bus = 0;
     let steps = 0;
     while (steps < limit_pci_buses()) {
-        steps = steps + 1;
+        steps += 1;
         if (bus >= 8) { return (u64)0; }
         let r = pci_scan_ahci_bus(bus);
         if (r != (u64)0) { return r; }
-        bus = bus + 1;
+        bus += 1;
     }
     k_warn_limit("pci_find_ahci");
     return (u64)0;
@@ -261,10 +272,10 @@ void cmd_lspci() {
     let bus = 0;
     let steps = 0;
     while (steps < limit_pci_buses()) {
-        steps = steps + 1;
+        steps += 1;
         if (bus >= 8) { return; }
         pci_list_bus(bus);
-        bus = bus + 1;
+        bus += 1;
     }
     k_warn_limit("cmd_lspci");
 }

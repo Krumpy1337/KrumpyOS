@@ -6,15 +6,16 @@ void dhcp_zero_tx() {
     let i = 0;
     let steps = 0;
     while (steps < limit_vmm_entries()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 342) { return; }
         net_tx[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("dhcp_zero");
 }
 
 int dhcp_udp_checksum(int udp_len) {
+    assert(udp_len >= 8 && 34 + udp_len <= 1600);
     let sum = 0;
     sum = sum + net_get_be16(net_tx, 26) + net_get_be16(net_tx, 28);
     sum = sum + net_get_be16(net_tx, 30) + net_get_be16(net_tx, 32);
@@ -22,23 +23,24 @@ int dhcp_udp_checksum(int udp_len) {
     let i = 0;
     let steps = 0;
     while (steps < limit_vmm_entries()) {
-        steps = steps + 1;
+        steps += 1;
         if (i + 1 >= udp_len) {
-            if (i < udp_len) { sum = sum + ((int)net_tx[34 + i] << 8); }
+            if (i < udp_len) { sum += ((int)net_tx[34 + i] << 8); }
             sum = (sum & 0xFFFF) + (sum >> 16);
             sum = (sum & 0xFFFF) + (sum >> 16);
             let res = (~sum) & 0xFFFF;
             if (res == 0) { return 0xFFFF; }
             return res;
         }
-        sum = sum + net_get_be16(net_tx, 34 + i);
-        i = i + 2;
+        sum += net_get_be16(net_tx, 34 + i);
+        i += 2;
     }
     k_warn_limit("dhcp_csum");
     return 0;
 }
 
 void dhcp_build_base(int msg_type) {
+    assert(msg_type == 1 || msg_type == 3);
     dhcp_zero_tx();
     // Broadcast Ethernet + IPv4 (0.0.0.0 -> 255.255.255.255) + UDP (68 -> 67)
     net_tx[0] = (u8)0xFF; net_tx[1] = (u8)0xFF; net_tx[2] = (u8)0xFF;
@@ -81,16 +83,17 @@ void dhcp_build_base(int msg_type) {
 }
 
 void dhcp_parse_opts(int rx_len) {
+    assert(rx_len >= 0 && rx_len <= 1600);
     dhcp_rx_type = 0;
     let p = 282;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= rx_len) { return; }
         let opt = (int)net_rx[p];
         if (opt == 255) { return; }
         if (opt == 0) {
-            p = p + 1;
+            p += 1;
         } else {
             let olen = (int)net_rx[p + 1];
             if (opt == 53 && olen == 1) { dhcp_rx_type = (int)net_rx[p + 2]; }
@@ -108,7 +111,7 @@ int dhcp_wait_reply(int want_type) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)400) { return 0; }
         let n = vnet_recv(net_rx);
         if (n >= 285 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 68 && net_rx[42] == (u8)2 && net_get_be32(net_rx, 46) == 0x4B434F52) {

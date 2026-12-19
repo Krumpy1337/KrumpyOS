@@ -1,14 +1,16 @@
 static u8 dns_mac[6];
 
 int dns_encode_qname(u8* dst, int off, u8* host, int hlen) {
+    assert((u64)dst != (u64)0 && (u64)host != (u64)0);
+    assert(off >= 0 && hlen >= 0);
     let pos = off;
     let lstart = pos;
-    pos = pos + 1;
+    pos += 1;
     let llen = 0;
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= hlen) {
             dst[lstart] = (u8)llen;
             dst[pos] = (u8)0;
@@ -17,27 +19,29 @@ int dns_encode_qname(u8* dst, int off, u8* host, int hlen) {
         if (host[i] == (u8)46) {
             dst[lstart] = (u8)llen;
             lstart = pos;
-            pos = pos + 1;
+            pos += 1;
             llen = 0;
         } else {
             dst[pos] = host[i];
-            pos = pos + 1;
-            llen = llen + 1;
+            pos += 1;
+            llen += 1;
         }
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("dns_qname");
     return pos;
 }
 
 bool dns_extract_a(int rx_len, int q_end, u8* out_ip) {
+    assert((u64)out_ip != (u64)0);
+    assert(rx_len >= 0 && rx_len <= 1600 && q_end >= 0);
     let p = q_end;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (p + 12 > rx_len) { return false; }
         if (((int)net_rx[p] & 0xC0) == 0xC0) {
-            p = p + 2;
+            p += 2;
         } else {
             return false;
         }
@@ -54,6 +58,7 @@ bool dns_extract_a(int rx_len, int q_end, u8* out_ip) {
 }
 
 bool net_route_mac(u8* dst_ip, u8* out_mac) {
+    assert((u64)dst_ip != (u64)0 && (u64)out_mac != (u64)0);
     if (net_same_subnet(dst_ip)) {
         return net_arp_resolve(dst_ip, out_mac);
     }
@@ -66,6 +71,7 @@ bool net_route_mac(u8* dst_ip, u8* out_mac) {
 }
 
 bool net_dns_once(u8* host, int hlen, u8* out_ip) {
+    assert((u64)host != (u64)0 && (u64)out_ip != (u64)0 && hlen > 0);
     if (!net_route_mac(net_dns, dns_mac)) { return false; }
     net_drain_rx();
     let q_end = dns_encode_qname(net_tx, 54, host, hlen);
@@ -101,7 +107,7 @@ bool net_dns_once(u8* host, int hlen, u8* out_ip) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_poll_spins()) {
-        steps = steps + 1;
+        steps += 1;
         if (pit_ticks - t0 > (u64)180) { return false; }
         let n = vnet_recv(net_rx);
         if (n >= q_end + 16 && net_get_be16(net_rx, 12) == 0x0800 && net_rx[23] == (u8)17 && net_get_be16(net_rx, 36) == 53000) {

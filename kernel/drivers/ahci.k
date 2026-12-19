@@ -9,28 +9,33 @@ align(256) static u8 ahci_ctbl[256];
 align(512) static u8 ahci_buf[512];
 
 u32 ahci_rd(u64 base, int off) {
+    assert(base != (u64)0 && off >= 0);
     let p = (volatile u32*)(base + (u64)off);
     return *p;
 }
 
 void ahci_wr(u64 base, int off, u32 val) {
+    assert(base != (u64)0 && off >= 0);
     let p = (volatile u32*)(base + (u64)off);
     *p = val;
 }
 
 void ahci_zero(u8* b, int n) {
+    assert((u64)b != (u64)0);
+    assert(n >= 0 && n <= limit_net_bytes());
     let i = 0;
     let steps = 0;
     while (steps < limit_net_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= n) { return; }
         b[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("ahci_zero");
 }
 
 void ahci_put32(u8* b, int off, int v) {
+    assert((u64)b != (u64)0 && off >= 0);
     b[off] = (u8)(v & 0xFF);
     b[off + 1] = (u8)((v >> 8) & 0xFF);
     b[off + 2] = (u8)((v >> 16) & 0xFF);
@@ -43,7 +48,7 @@ void ahci_stop_port(u64 pb) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_net_poll()) {
-        steps = steps + 1;
+        steps += 1;
         if ((ahci_rd(pb, 0x18) & (u32)0xC000) == (u32)0 || pit_ticks - t0 > (u64)50) { return; }
         pause();
     }
@@ -55,7 +60,7 @@ bool ahci_issue_cmd(int ata_cmd, int lba, int is_write) {
     ahci_wr(pb, 0x10, (u32)0xFFFFFFFF);
     ahci_zero(ahci_ctbl, 256);
     let fl = 5;
-    if (is_write != 0) { fl = fl | 64; }
+    if (is_write != 0) { fl |= 64; }
     ahci_put32(ahci_clb, 0, fl | (1 << 16));
     ahci_put32(ahci_clb, 4, 0);
     ahci_put32(ahci_clb, 8, (int)(u64)ahci_ctbl);
@@ -85,7 +90,7 @@ bool ahci_issue_cmd(int ata_cmd, int lba, int is_write) {
     let t0 = pit_ticks;
     let steps = 0;
     while (steps < limit_net_poll()) {
-        steps = steps + 1;
+        steps += 1;
         if ((ahci_rd(pb, 0x38) & (u32)1) == (u32)0) {
             return (ahci_rd(pb, 0x20) & (u32)1) == (u32)0;
         }
@@ -97,6 +102,7 @@ bool ahci_issue_cmd(int ata_cmd, int lba, int is_write) {
 }
 
 bool ahci_probe_port(int p) {
+    assert(p >= 0 && p < 32);
     let pb = ahci_abar + (u64)(0x100 + p * 0x80);
     let ssts = (int)ahci_rd(pb, 0x28);
     if ((ssts & 0x0F) != 3 || ((ssts >> 8) & 0x0F) != 1) { return false; }
@@ -136,16 +142,17 @@ bool ahci_init() {
     let p = 0;
     let steps = 0;
     while (steps < limit_pci_devs()) {
-        steps = steps + 1;
+        steps += 1;
         if (p >= 32) { return false; }
         if (((pi >> p) & 1) != 0 && ahci_probe_port(p)) { return true; }
-        p = p + 1;
+        p += 1;
     }
     k_warn_limit("ahci_init");
     return false;
 }
 
 bool ahci_read_sector(int lba, u8* buf) {
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (ahci_ready == 0) { return false; }
     if (!ahci_issue_cmd(0x25, lba, 0)) { return false; }
     buf_copy(buf, ahci_buf, 512);
@@ -153,6 +160,7 @@ bool ahci_read_sector(int lba, u8* buf) {
 }
 
 bool ahci_write_sector(int lba, u8* buf) {
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (ahci_ready == 0) { return false; }
     buf_copy(ahci_buf, buf, 512);
     return ahci_issue_cmd(0x35, lba, 1);

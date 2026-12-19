@@ -7,8 +7,35 @@ static int vga_col;
 static int vga_row;
 static int vga_attr;
 
+int vga_ansi_swap(int c) {
+    let c3 = c & 7;
+    if (c3 == 1) { return 4; }
+    if (c3 == 3) { return 6; }
+    if (c3 == 4) { return 1; }
+    if (c3 == 6) { return 3; }
+    return c3;
+}
+
+void vga_emit_sgr_part(int base, int c) {
+    let code = base + vga_ansi_swap(c);
+    if ((c & 8) != 0) { code += 60; }
+    if (code >= 100) { con_putc((u8)49); code -= 100; }
+    con_putc((u8)(48 + code / 10));
+    con_putc((u8)(48 + code % 10));
+}
+
 void vga_set_color(int attr) {
-    vga_attr = attr;
+    if (con_redir_slot >= 0) { return; }
+    if (!con_on_pty()) {
+        vga_attr = attr;
+        return;
+    }
+    con_putc((u8)27);
+    con_putc((u8)91);
+    vga_emit_sgr_part(30, attr & 15);
+    con_putc((u8)59);
+    vga_emit_sgr_part(40, (attr >> 4) & 15);
+    con_putc((u8)109);
 }
 
 void vga_update_cursor() {
@@ -32,7 +59,7 @@ void vga_clear() {
     let i = 0;
     let steps = 0;
     while (steps < limit_vga_cells()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= VGA_COLS * VGA_ROWS) {
             vga_col = 0;
             vga_row = 0;
@@ -40,7 +67,7 @@ void vga_clear() {
             return;
         }
         buf[i] = blank;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("vga_clear");
 }
@@ -51,13 +78,13 @@ void vga_clear_last_row() {
     let i = VGA_COLS * (VGA_ROWS - 1);
     let steps = 0;
     while (steps < limit_vga_cells()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= VGA_COLS * VGA_ROWS) {
             vga_row = VGA_ROWS - 1;
             return;
         }
         buf[i] = blank;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("vga_clear_last_row");
 }
@@ -67,20 +94,20 @@ void vga_scroll() {
     let i = 0;
     let steps = 0;
     while (steps < limit_vga_cells()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= VGA_COLS * (VGA_ROWS - 1)) {
             vga_clear_last_row();
             return;
         }
         buf[i] = buf[i + VGA_COLS];
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("vga_scroll");
 }
 
 void vga_newline() {
     vga_col = 0;
-    vga_row = vga_row + 1;
+    vga_row += 1;
     if (vga_row >= VGA_ROWS) {
         vga_scroll();
     }
@@ -92,7 +119,7 @@ void vga_backspace() {
         return;
     }
     let buf = (volatile u16*)VGA_ADDR;
-    vga_col = vga_col - 1;
+    vga_col -= 1;
     buf[vga_row * VGA_COLS + vga_col] = (u16)(32 | (VGA_ATTR << 8));
     vga_update_cursor();
 }
@@ -117,7 +144,7 @@ void vga_putc(u8 ch) {
     let attr = vga_attr;
     if (attr == 0) { attr = VGA_ATTR; }
     buf[vga_row * VGA_COLS + vga_col] = (u16)((int)ch | (attr << 8));
-    vga_col = vga_col + 1;
+    vga_col += 1;
     if (vga_col >= VGA_COLS) {
         vga_newline();
         return;

@@ -16,15 +16,16 @@ void vscsi_zero_req() {
     let i = 0;
     let steps = 0;
     while (steps < limit_line_bytes()) {
-        steps = steps + 1;
+        steps += 1;
         if (i >= 64) { return; }
         vscsi_req[i] = (u8)0;
-        i = i + 1;
+        i += 1;
     }
     k_warn_limit("vscsi_zero");
 }
 
 void vscsi_set_desc_next(int idx, u64 addr, int len, int flags, int nxt) {
+    assert(idx >= 0 && idx < 16 && len >= 0);
     let off = idx * 16;
     vq_put_u32(vscsi_vq, off, (int)(addr & (u64)0xFFFFFFFF));
     vq_put_u32(vscsi_vq, off + 4, (int)((addr >> (u64)32) & (u64)0xFFFFFFFF));
@@ -46,7 +47,7 @@ bool vscsi_submit_wait() {
     let t0 = pit_ticks;
     let w = 0;
     while (w < limit_poll_spins()) {
-        w = w + 1;
+        w += 1;
         if (vq_get_u16(vscsi_vq, vscsi_used_off + 2) != vscsi_last) {
             vscsi_last = vq_get_u16(vscsi_vq, vscsi_used_off + 2);
             return vscsi_resp[10] == (u8)0 && vscsi_resp[11] == (u8)0;
@@ -59,6 +60,7 @@ bool vscsi_submit_wait() {
 }
 
 void vscsi_build_cdb(int opcode, int lba) {
+    assert(vscsi_target >= 0 && vscsi_target < 4 && lba >= 0);
     vscsi_zero_req();
     // LUN = target vscsi_target, lun 0: {1, target, 0, 0, 0, 0, 0, 0}
     vscsi_req[0] = (u8)1;
@@ -74,6 +76,7 @@ void vscsi_build_cdb(int opcode, int lba) {
 }
 
 bool vscsi_read_sector(int lba, u8* buf) {
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (vscsi_ready == 0) { return false; }
     vscsi_build_cdb(0x28, lba);
     vscsi_set_desc_next(0, (u64)vscsi_req, 51, 1, 1);
@@ -85,6 +88,7 @@ bool vscsi_read_sector(int lba, u8* buf) {
 }
 
 bool vscsi_write_once(int lba, u8* buf) {
+    assert(lba >= 0 && (u64)buf != (u64)0);
     vscsi_build_cdb(0x2A, lba);
     buf_copy(vscsi_data, buf, 512);
     vscsi_set_desc_next(0, (u64)vscsi_req, 51, 1, 1);
@@ -94,6 +98,7 @@ bool vscsi_write_once(int lba, u8* buf) {
 }
 
 bool vscsi_write_sector(int lba, u8* buf) {
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (vscsi_ready == 0) { return false; }
     if (vscsi_write_once(lba, buf)) { return true; }
     return vscsi_write_once(lba, buf);
@@ -103,12 +108,12 @@ bool vscsi_probe_targets() {
     let t = 0;
     let steps = 0;
     while (steps < limit_kfs_secs()) {
-        steps = steps + 1;
+        steps += 1;
         if (t >= 4) { return false; }
         vscsi_target = t;
         if (vscsi_read_sector(0, vscsi_data)) { return true; }
         if (vscsi_read_sector(0, vscsi_data)) { return true; }
-        t = t + 1;
+        t += 1;
     }
     k_warn_limit("vscsi_probe");
     return false;
@@ -182,6 +187,8 @@ bool blk_init() {
 }
 
 bool blk_read_sector(int lba, u8* buf) {
+    assert(blk_mode >= 0 && blk_mode <= 3);
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (blk_mode == 2) { return vscsi_read_sector(lba, buf); }
     if (blk_mode == 3) { return ahci_read_sector(lba, buf); }
     if (blk_mode == 1) { return ata_read_sector(lba, buf); }
@@ -189,6 +196,8 @@ bool blk_read_sector(int lba, u8* buf) {
 }
 
 bool blk_write_sector(int lba, u8* buf) {
+    assert(blk_mode >= 0 && blk_mode <= 3);
+    assert(lba >= 0 && (u64)buf != (u64)0);
     if (blk_mode == 2) { return vscsi_write_sector(lba, buf); }
     if (blk_mode == 3) { return ahci_write_sector(lba, buf); }
     if (blk_mode == 1) { return ata_write_sector(lba, buf); }
