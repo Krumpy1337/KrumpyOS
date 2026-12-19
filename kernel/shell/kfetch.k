@@ -82,7 +82,8 @@ void cmd_kfetch() {
     kfetch_logo_part(0x0D, "  ##  ##    ", 0x0D, "CR3: ");
     con_put_hex(read_cr3());
     con_putc((u8)10);
-    let tot_kib = PMM_TOTAL_FRAMES * 4;
+    let tot_kib = pmm_hw_frames * 4;
+    if (tot_kib <= 0) { tot_kib = PMM_TOTAL_FRAMES * 4; }
     kfetch_logo_part(0x0B, "  ##   ##   ", 0x0B, "Memory: ");
     con_put_u64((u64)(pmm_used_frames * 4));
     con_puts(" / ");

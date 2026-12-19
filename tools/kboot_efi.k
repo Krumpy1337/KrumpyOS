@@ -155,6 +155,24 @@ bool efi_load_kernel(u64 img_handle, u64* bs, u64* con_out) {
     return true;
 }
 
+u64 efi_sum_ram_pages(u8* buf, u64 map_sz, u64 desc_sz) {
+    if (desc_sz < (u64)32 || map_sz < desc_sz) { return (u64)0; }
+    let pages = (u64)0;
+    let off = (u64)0;
+    let steps = 0;
+    while (steps < 2048) {
+        steps += 1;
+        if (off + desc_sz > map_sz) { return pages; }
+        let d = (u64*)((u64)buf + off);
+        let ty = (int)(d[0] & (u64)0xFFFFFFFF);
+        if (ty == 1 || ty == 2 || ty == 3 || ty == 4 || ty == 7) {
+            pages += d[3];
+        }
+        off += desc_sz;
+    }
+    return pages;
+}
+
 int main(u64 image_handle, u64 st_ptr) {
     let st = (u64*)st_ptr;
     let con_out = (u64*)st[8];
@@ -176,6 +194,8 @@ int main(u64 image_handle, u64 st_ptr) {
         r2 = call_fn(bs[29], image_handle, map_key);
     }
     assert(r1 >= (u64)0 && r2 >= (u64)0);
+    let bi = (u64*)0x00009000;
+    bi[7] = efi_sum_ram_pages(mmap_buf, map_sz, desc_sz);
     // Copy PT_LOAD[0..1] and zero PT_LOAD[2] (.bss) AFTER ExitBootServices
     let dst = (u8*)0x00010000;
     efi_copy((u8*)elf_u32(dst, 60), (u8*)((int)dst + elf_u32(dst, 56)), elf_u32(dst, 68));
